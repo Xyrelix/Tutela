@@ -102,6 +102,14 @@ describe('POST /alchemy', () => {
     );
   });
 
+  it.each(['ethereum', 'base'])('accepts mainnet %s deliveries as their own chain', async (chain) => {
+    expect((await post(`/alchemy?chain=${chain}`, 'key-sepolia')).status).toBe(200);
+    await flushQueue();
+    expect(db.wallet.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ chain }) })
+    );
+  });
+
   it('defaults to sepolia when no chain is given', async () => {
     await post('/alchemy', 'key-sepolia');
     await flushQueue();
