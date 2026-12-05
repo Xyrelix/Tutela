@@ -15,6 +15,11 @@ import { explorerTxUrl, switchWalletToChain } from '@/lib/chains';
 import { formatAmount, shortAddress } from '@/lib/format';
 import { Skeleton } from '@/components/ui/skeleton';
 
+// The token's symbol when the API could read it, otherwise its short address.
+function tokenName(approval: Approval): string {
+  return approval.token?.symbol ?? shortAddress(approval.tokenAddress);
+}
+
 export default function ApprovalsPage() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +64,7 @@ export default function ApprovalsPage() {
     try {
       const tx = await prepareRevoke(approval.id);
       setPrepared((current) => ({ ...current, [approval.id]: tx }));
-      setNotice(`Revoke transaction prepared for ${approval.tokenAddress}.`);
+      setNotice(`Revoke transaction prepared for ${tokenName(approval)}.`);
     } catch {
       setNotice('Could not prepare the revoke transaction.');
     }
@@ -113,7 +118,7 @@ export default function ApprovalsPage() {
         delete next[approval.id];
         return next;
       });
-      setNotice(`${approval.tokenAddress} approval revoked.`);
+      setNotice(`${tokenName(approval)} approval revoked.`);
     } catch {
       setNotice('Revoke transaction was not completed.');
     }
@@ -212,8 +217,16 @@ export default function ApprovalsPage() {
                   <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                     <div className="flex min-w-0 flex-1 items-start gap-4">
                       <div className="min-w-0 flex-1">
-                        <p className="font-mono text-base font-medium" title={approval.tokenAddress}>
-                          {shortAddress(approval.tokenAddress)}
+                        <p
+                          className={`text-base font-medium ${approval.token ? '' : 'font-mono'}`}
+                          title={approval.tokenAddress}
+                        >
+                          {tokenName(approval)}
+                          {approval.token && (
+                            <span className="ml-2 font-mono text-xs font-normal text-white/35">
+                              {shortAddress(approval.tokenAddress)}
+                            </span>
+                          )}
                         </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-2">
                           <span
@@ -259,7 +272,8 @@ export default function ApprovalsPage() {
                           className={`mt-1 text-lg font-medium ${approval.amount === 'Unlimited' ? 'text-[#ffb15c]' : 'text-white'}`}
                           title={approval.amount}
                         >
-                          {formatAmount(approval.amount)}
+                          {formatAmount(approval.amount, approval.token?.decimals)}
+                          {approval.token && approval.amount !== 'Unlimited' && ` ${approval.token.symbol}`}
                         </p>
                       </div>
                       <div className="text-right">
