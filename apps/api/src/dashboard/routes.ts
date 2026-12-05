@@ -4,7 +4,8 @@ import { prisma } from '../db/client';
 import { requireAuth } from '../auth/middleware';
 import { requirePermission } from '../auth/rbac';
 import { asyncHandler } from '../lib/asyncHandler';
-import { getContractLabel } from '../lib/contract-labels';
+import { getContractLabel } from '../lib/contract-labels';
+import { getTokenInfo } from '../lib/tokenInfo';
 
 const MAX_UINT_256 = MaxUint256.toString();
 
@@ -39,11 +40,14 @@ router.get(
       take: 100,
     });
     res.json(
-      approvals.map((approval) => ({
-        ...approval,
-        amount: approval.amount === MAX_UINT_256 ? 'Unlimited' : approval.amount,
-        spenderLabel: getContractLabel(approval.spender),
-      }))
+      await Promise.all(
+        approvals.map(async (approval) => ({
+          ...approval,
+          amount: approval.amount === MAX_UINT_256 ? 'Unlimited' : approval.amount,
+          spenderLabel: getContractLabel(approval.spender),
+          token: await getTokenInfo(approval.tokenAddress, approval.wallet.chain),
+        }))
+      )
     );
   })
 );
