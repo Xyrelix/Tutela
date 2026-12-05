@@ -15,14 +15,19 @@ Tutela uses **Alchemy Custom Webhooks (GraphQL)** to receive `Approval` events o
 3. Create a **Custom Webhook (GraphQL)** matching the query in `monitoring/webhook.ts`'s header
    comment — filtering on `Approval` event logs, not a generic "Address Activity" webhook (Address
    Activity only fires when value actually moves, so it can't deliver approval events, which don't
-   move any funds themselves).
+   move any funds themselves). Turn on `skip_empty_messages`, and keep `ALCHEMY_AUTH_TOKEN`
+   (dashboard → Webhooks → Auth Token) set in production: the API keeps the `tutela_owners`
+   webhook variable in sync with monitored wallets (`monitoring/watchedOwners.ts`), so Alchemy
+   only delivers our users' approvals. Without the filter every approval on the chain is
+   delivered, which exhausts the free tier (billed per byte delivered).
 4. Copy the **webhook signing key** → `ALCHEMY_WEBHOOK_SIGNING_KEY`. This is required — the
    webhook receiver verifies every incoming payload with an HMAC-SHA256 signature
    (`monitoring/webhook.ts`'s `verifySignature`) and rejects anything that doesn't match, so a
    missing or wrong key means requests get rejected, not silently trusted.
    Each network needs its own webhook, with the chain on the URL:
-   `/api/webhooks/alchemy?chain=<name>` where `<name>` is `ethereum` (Sepolia, the default),
-   `base` (Base Sepolia), `robinhood-testnet`, `arc-testnet` or `arc-mainnet`. Every webhook has its own signing key;
+   `/api/webhooks/alchemy?chain=<name>` where `<name>` is `ethereum`, `base`, `arc-mainnet`,
+   `sepolia` (the default), `base-sepolia`, `robinhood-testnet` or `arc-testnet`. The free plan
+   allows five webhooks. Every webhook has its own signing key;
    put them all in `ALCHEMY_WEBHOOK_SIGNING_KEY`, comma-separated.
 5. The receiver needs a public HTTPS endpoint — Alchemy can't reach `localhost`. Use a tunnel
    (ngrok, cloudflared) for local testing.
