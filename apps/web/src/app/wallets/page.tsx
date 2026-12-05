@@ -202,6 +202,8 @@ export default function WalletsPage() {
                 className="h-9 rounded-lg border border-white/10 bg-[#101217] px-3 text-xs text-white/60 outline-none"
               >
                 <option value="all">All networks</option>
+                <option value="ethereum">Ethereum</option>
+                <option value="base">Base</option>
                 <option value="sepolia">Sepolia</option>
                 <option value="base-sepolia">Base Sepolia</option>
                 <option value="robinhood-testnet">Robinhood Testnet</option>
@@ -392,11 +394,12 @@ export default function WalletsPage() {
                     onChange={(event) => setNewChain(event.target.value)}
                     className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-white outline-none"
                   >
+                    {/* Only chains with a live Alchemy webhook (the free plan allows five). */}
+                    <option value="ethereum">Ethereum</option>
+                    <option value="base">Base</option>
+                    <option value="arc-mainnet">Arc</option>
                     <option value="sepolia">Sepolia</option>
                     <option value="base-sepolia">Base Sepolia</option>
-                    <option value="robinhood-testnet">Robinhood Testnet</option>
-                    <option value="arc-testnet">Arc Testnet</option>
-                    <option value="arc-mainnet">Arc</option>
                   </select>
                   {formError && <p className="text-xs text-[#ff6257]">{formError}</p>}
                   <motion.button
