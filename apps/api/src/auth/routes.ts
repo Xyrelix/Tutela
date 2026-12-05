@@ -8,6 +8,7 @@ import { prisma } from '../db/client';
 import { asyncHandler } from '../lib/asyncHandler';
 import { requireAuth } from './middleware';
 import { SESSION_COOKIE, sessionCookieOptions } from './session';
+import { syncWatchedOwnersInBackground } from '../monitoring/watchedOwners';
 
 const router = Router();
 const challenges = new Map<string, { walletAddress: string; mode: AuthMode; issuedAt: number }>();
@@ -118,6 +119,7 @@ router.post(
         });
         return created;
       });
+      syncWatchedOwnersInBackground();
     }
 
     res.cookie(

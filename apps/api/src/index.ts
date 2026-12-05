@@ -9,6 +9,7 @@ import webhookRoutes from './monitoring/webhook';
 import actionRoutes from './actions/routes';
 import dashboardRoutes from './dashboard/routes';
 import { startTelegramBot } from './actions/telegramBot';
+import { syncWatchedOwnersInBackground } from './monitoring/watchedOwners';
 
 dotenv.config();
 
@@ -68,3 +69,4 @@ app.listen(port, () => {
 });
 
 startTelegramBot();
+syncWatchedOwnersInBackground();

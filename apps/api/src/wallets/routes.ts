@@ -5,6 +5,7 @@ import { requireAuth } from '../auth/middleware';
 import { requirePermission } from '../auth/rbac';
 import { asyncHandler } from '../lib/asyncHandler';
 import { getWalletLimit } from '../lib/plans';
+import { syncWatchedOwnersInBackground } from '../monitoring/watchedOwners';
 
 const router = Router();
 
@@ -57,6 +58,7 @@ router.post(
     const wallet = await prisma.wallet.create({
       data: { ...parsed.data, userId: req.user!.sub },
     });
+    syncWatchedOwnersInBackground();
     res.status(201).json(wallet);
   })
 );
@@ -72,6 +74,7 @@ router.delete(
     }
 
     await prisma.wallet.delete({ where: { id: wallet.id } });
+    syncWatchedOwnersInBackground();
     res.status(204).send();
   })
 );

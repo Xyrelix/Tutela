@@ -109,14 +109,6 @@ describe('POST /alchemy', () => {
       expect.objectContaining({ where: expect.objectContaining({ chain: 'sepolia' }) })
     );
   });
-
-  it('still treats the legacy ?chain=ethereum as sepolia', async () => {
-    await post('/alchemy?chain=ethereum', 'key-sepolia');
-    await flushQueue();
-    expect(db.wallet.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ chain: 'sepolia' }) })
-    );
-  });
 });
 
 describe('processLogs', () => {

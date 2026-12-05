@@ -19,8 +19,12 @@ declare global {
 
 const router = Router();
 
-// Matches the GraphQL query configured on the Alchemy Custom Webhook:
-//   { block { logs(filter: { topics: [...] }) { topics data account { address } transaction { hash from { address } } } } }
+// Matches the GraphQL query configured on each Alchemy Custom Webhook (skip_empty_messages on).
+// $tutela_owners holds the monitored wallets as topics (see watchedOwners.ts), so Alchemy only
+// delivers approvals made by those wallets:
+//   query ($tutela_owners: [Bytes32!]!) { block { logs(filter: { addresses: [], topics: [
+//     ["0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925"], $tutela_owners] }) {
+//     topics data account { address } transaction { hash from { address } } } } }
 interface AlchemyGraphqlLog {
   topics: string[];
   data: string;
@@ -63,9 +67,6 @@ function verifySignature(req: Request): boolean {
 // as ?chain=<name>, so events can be matched to the right wallet record.
 // Without it, events are treated as Sepolia (the original webhook).
 const SUPPORTED_CHAINS = ['sepolia', 'base-sepolia', 'robinhood-testnet', 'arc-testnet', 'arc-mainnet'];
-// 'ethereum' used to mean Sepolia. Kept as an alias until the Sepolia webhook URL says
-// ?chain=sepolia; remove it before 'ethereum' (mainnet) is added above.
-const LEGACY_CHAIN_ALIASES: Record<string, string> = { ethereum: 'sepolia' };
 
 router.post(
   '/alchemy',
@@ -76,8 +77,7 @@ router.post(
       return;
     }
 
-    const rawChain = typeof req.query.chain === 'string' ? req.query.chain : 'sepolia';
-    const chainParam = LEGACY_CHAIN_ALIASES[rawChain] ?? rawChain;
+    const chainParam = typeof req.query.chain === 'string' ? req.query.chain : 'sepolia';
     if (!SUPPORTED_CHAINS.includes(chainParam)) {
       console.warn(`[webhook] rejected delivery: unsupported chain ${chainParam}`);
       res.status(400).json({ error: `Unsupported chain: ${chainParam}` });
