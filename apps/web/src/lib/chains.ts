@@ -4,7 +4,7 @@ interface ChainMeta {
   mark: string;
   explorer: string;
   // For switching the wallet before a revoke; `add` is offered to wallets that
-  // don't know the chain yet. Only Arc and Base set this; other chains revoke as before.
+  // don't know the chain yet (every wallet already knows Ethereum and Sepolia).
   network?: {
     chainId: number;
     add?: {
@@ -17,7 +17,35 @@ interface ChainMeta {
 }
 
 export const CHAIN_META: Record<string, ChainMeta> = {
-  sepolia: { label: 'Sepolia', color: '#8b9eff', mark: 'Ξ', explorer: 'https://sepolia.etherscan.io' },
+  ethereum: {
+    label: 'Ethereum',
+    color: '#8b9eff',
+    mark: 'Ξ',
+    explorer: 'https://etherscan.io',
+    network: { chainId: 1 },
+  },
+  base: {
+    label: 'Base',
+    color: '#4f7dff',
+    mark: 'B',
+    explorer: 'https://basescan.org',
+    network: {
+      chainId: 8453,
+      add: {
+        chainName: 'Base',
+        nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+        rpcUrls: ['https://mainnet.base.org'],
+        blockExplorerUrls: ['https://basescan.org'],
+      },
+    },
+  },
+  sepolia: {
+    label: 'Sepolia',
+    color: '#8b9eff',
+    mark: 'Ξ',
+    explorer: 'https://sepolia.etherscan.io',
+    network: { chainId: 11155111 },
+  },
   'base-sepolia': {
     label: 'Base Sepolia',
     color: '#6dce9a',
