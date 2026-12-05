@@ -77,6 +77,7 @@ export interface Approval {
   spender: string;
   spenderLabel: ContractLabel | null;
   tokenAddress: string;
+  token: { symbol: string; decimals: number } | null; // null when the lookup failed
   amount: string;
   status: string;
   revokeTxHash: string | null;
