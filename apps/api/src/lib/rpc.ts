@@ -1,7 +1,9 @@
-// Official public RPCs for chains Tutela doesn't reach through Alchemy.
+// Official public RPCs, used where Tutela doesn't reach a chain through Alchemy or where
+// Etherscan's free tier lacks the proxy module (Base mainnet).
 // ponytail: shared public endpoints; move to Alchemy (arc-testnet/arc-mainnet.g.alchemy.com)
 // once those networks are enabled on the Alchemy app, if rate limits bite.
 export const PUBLIC_RPC_BY_CHAIN: Record<string, string> = {
   'arc-testnet': 'https://rpc.testnet.arc.io',
   'arc-mainnet': 'https://rpc.mainnet.arc.io',
+  base: 'https://mainnet.base.org',
 };
