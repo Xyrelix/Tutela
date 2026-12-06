@@ -66,7 +66,7 @@ function verifySignature(req: Request): boolean {
 // Each Alchemy webhook covers one network. The network is set on the webhook URL
 // as ?chain=<name>, so events can be matched to the right wallet record.
 // Without it, events are treated as Sepolia (the original webhook).
-const SUPPORTED_CHAINS = [
+export const SUPPORTED_CHAINS = [
   'ethereum',
   'base',
   'sepolia',

@@ -6,15 +6,22 @@ import { requirePermission } from '../auth/rbac';
 import { asyncHandler } from '../lib/asyncHandler';
 import { getWalletLimit } from '../lib/plans';
 import { syncWatchedOwnersInBackground } from '../monitoring/watchedOwners';
+import { SUPPORTED_CHAINS } from '../monitoring/webhook';
 
 const router = Router();
 
 router.use(requireAuth);
 
 const walletSchema = z.object({
-  address: z.string().regex(/^0x[a-fA-F0-9]{40}$/, 'Invalid EVM address'),
-  chain: z.string().min(1),
+  address: z
+    .string()
+    .trim()
+    .regex(/^0x[a-fA-F0-9]{40}$/, 'Invalid EVM address')
+    .transform((address) => address.toLowerCase()),
+  chain: z.string().refine((chain) => SUPPORTED_CHAINS.includes(chain), 'Unsupported chain'),
 });
+
+const DUPLICATE_WALLET = 'This wallet is already monitored on that chain.';
 
 router.get(
   '/',
@@ -55,9 +62,30 @@ router.post(
       }
     }
 
-    const wallet = await prisma.wallet.create({
-      data: { ...parsed.data, userId: req.user!.sub },
+    // Older rows may be checksummed, so the duplicate check ignores case. The unique
+    // index still catches a double-submitted form racing past it.
+    const existing = await prisma.wallet.findFirst({
+      where: {
+        userId: user.id,
+        chain: parsed.data.chain,
+        address: { equals: parsed.data.address, mode: 'insensitive' },
+      },
     });
+    if (existing) {
+      res.status(409).json({ error: DUPLICATE_WALLET });
+      return;
+    }
+
+    let wallet;
+    try {
+      wallet = await prisma.wallet.create({ data: { ...parsed.data, userId: user.id } });
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') {
+        res.status(409).json({ error: DUPLICATE_WALLET });
+        return;
+      }
+      throw err;
+    }
     syncWatchedOwnersInBackground();
     res.status(201).json(wallet);
   })
