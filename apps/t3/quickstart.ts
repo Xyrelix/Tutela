@@ -82,3 +82,29 @@ if (process.argv.includes("--store")) {
   console.log("store:", stored);
 }
 
+import { toBaseUnits, formatTokens } from "@terminal3/t3n-sdk";
+import { appendFile } from "fs/promises";
+
+let orgDid = process.env.ORG_DID;
+let agentDid = process.env.AGENT_DID;
+
+if (process.argv.includes("--setup-org")) {
+  // Creating an org is not idempotent: reuse one we already administer.
+  if (!orgDid) {
+    const existing = (await t3n.myOrgs()).map((d) => d.value);
+    orgDid = existing[0] ?? (await t3n.createOrganisation("Tutela")).value;
+    await appendFile(".env", `\nORG_DID=${orgDid}\n`);
+    console.log(existing[0] ? `Reusing organisation ${orgDid}` : `Created organisation ${orgDid}`);
+  }
+  if (!agentDid) {
+    const agent = await t3n.createAgent(orgDid, "Tutela Guardian");
+    agentDid = agent.agentDid.value;
+    // The apiKey is shown once: write it straight to .env (gitignored), never print it.
+    await appendFile(".env", `AGENT_DID=${agentDid}\nAGENT_API_KEY=${agent.apiKey}\n`);
+    console.log(`Created agent ${agentDid} (API key saved to .env)`);
+  }
+  await t3n.fundAgent(agentDid, toBaseUnits(5), { note: "initial credit" });
+  console.log(`Funded ${agentDid} with 5 credits`);
+  console.log("My balance:", formatTokens((await t3n.getBalance()).available));
+}
+
