@@ -112,7 +112,8 @@ export default function ApprovalsPage() {
       }
 
       const updated = await confirmRevoke(approval.id, txHash);
-      setApprovals((current) => current.map((item) => (item.id === approval.id ? updated : item)));
+      // The confirm response is the bare row; keep the wallet and token the card renders.
+      setApprovals((current) => current.map((item) => (item.id === approval.id ? { ...item, ...updated } : item)));
       setPrepared((current) => {
         const next = { ...current };
         delete next[approval.id];
