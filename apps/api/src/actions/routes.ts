@@ -46,6 +46,11 @@ router.get(
       res.status(404).json({ error: 'Approval not found' });
       return;
     }
+    // A second tab would otherwise have the user pay gas to revoke it again.
+    if (approval.status === 'revoked') {
+      res.status(409).json({ error: 'This approval is already revoked. Refresh the page.' });
+      return;
+    }
 
     res.json(buildRevokeTransaction(approval.tokenAddress, approval.spender));
   })
