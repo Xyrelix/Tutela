@@ -108,3 +108,39 @@ if (process.argv.includes("--setup-org")) {
   console.log("My balance:", formatTokens((await t3n.getBalance()).available));
 }
 
+if (process.argv.includes("--grant")) {
+  await t3n.updateMemberDelegation(
+    fanOutGrant<BoundGrant>(
+      { grantee: agentDid!, contract_id: contractName, scopes: [], allowed_hosts: [] },
+      ["check"], // one function; store and forget stay off-limits
+    ),
+  );
+  console.log(`granted ${agentDid} → ${contractName}:check`);
+}
+
+if (process.argv.includes("--check") || process.argv.includes("--try-store")) {
+  const contractVersion = await getContractVersion(getNodeUrl(), contractName);
+  const call = (function_name: string, input: unknown) =>
+    invoke({
+      baseUrl: getNodeUrl(),
+      apiKey: process.env.AGENT_API_KEY!, // the agent's own key, never T3N_API_KEY
+      request: { contract_id: contractName, contract_version: contractVersion, function_name, pii_did: tenantDid, input },
+    });
+  if (process.argv.includes("--check")) {
+    const input = JSON.parse(await readFile("rules.json", "utf8")); // already { rules: {...} }
+    console.log("check:", JSON.stringify(await call("check", input)));
+  } else {
+    try {
+      await call("store", {});
+      console.log("unexpected: store succeeded");
+    } catch (err) {
+      console.log("store refused, as expected:", (err as Error).message);
+    }
+  }
+}
+
+if (process.argv.includes("--log")) {
+  const page = await t3n.getActivityLog({ limit: 20 });
+  for (const e of page.entries) console.log(e.caller_type, e.actor, "for", e.on_behalf_of, e.function, e.outcome);
+}
+
