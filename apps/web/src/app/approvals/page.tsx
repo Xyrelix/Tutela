@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import NumberFlow from '@number-flow/react';
+import { isAxiosError } from 'axios';
 import { X } from '@phosphor-icons/react';
 import {
   Approval,
@@ -65,8 +66,9 @@ export default function ApprovalsPage() {
       const tx = await prepareRevoke(approval.id);
       setPrepared((current) => ({ ...current, [approval.id]: tx }));
       setNotice(`Revoke transaction prepared for ${tokenName(approval)}.`);
-    } catch {
-      setNotice('Could not prepare the revoke transaction.');
+    } catch (err) {
+      const serverMessage = isAxiosError(err) ? err.response?.data?.error : null;
+      setNotice(typeof serverMessage === 'string' ? serverMessage : 'Could not prepare the revoke transaction.');
     }
   }
 
