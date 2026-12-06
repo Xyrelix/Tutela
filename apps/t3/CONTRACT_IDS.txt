@@ -1,1 +1,2 @@
 CONTRACT_ID=1246 (z:189e2506f49fd4eaeb79bae2e71b86d61814bf8d:vault, v0.1.0)
+CONTRACT_ID=1247 (z:189e2506f49fd4eaeb79bae2e71b86d61814bf8d:guardian, v0.1.0)
