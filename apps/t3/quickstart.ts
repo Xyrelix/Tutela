@@ -144,3 +144,69 @@ if (process.argv.includes("--log")) {
   for (const e of page.entries) console.log(e.caller_type, e.actor, "for", e.on_behalf_of, e.function, e.outcome);
 }
 
+import { randomBytes } from "crypto";
+import { createEmailOtpAuthInput } from "@terminal3/t3n-sdk";
+
+if (process.argv.includes("--user-test")) {
+  const email = process.env.TEST_EMAIL!;
+  const emailLogin = process.argv.includes("--email-login"); // wallet-free path
+  // Poll otp.txt for the code the user pastes; T3 codes live ~60s.
+  const waitForOtp = async () => {
+    const t0 = Date.now();
+    console.log("   waiting for the code in otp.txt (expires ~60s)...");
+    for (let i = 0; i < 300; i++) {
+      const code = (await readFile("otp.txt", "utf8").catch(() => "")).trim();
+      if (code) { console.log(`   code arrived after ${Math.round((Date.now() - t0) / 1000)}s`); return code; }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    throw new Error("no OTP code arrived in otp.txt");
+  };
+
+  // A throwaway "Tutela user": in-memory wallet, or email-only login.
+  const userKey = "0x" + randomBytes(32).toString("hex");
+  const userAddr = eth_get_address(userKey);
+  const user = new T3nClient({
+    trustAnchor: await resolveTrustAnchor("testnet"),
+    wasmComponent,
+    handlers: emailLogin ? {} : { EthSign: metamask_sign(userAddr, undefined, userKey) },
+  });
+  await user.handshake();
+  const userDid = (
+    await user.authenticate(
+      emailLogin ? createEmailOtpAuthInput({ email, getOtpCode: waitForOtp }) : createEthAuthInput(userAddr),
+    )
+  ).value;
+  const bal = async () => formatTokens((await user.getBalance()).available);
+  console.log(`1. user signed in (${emailLogin ? "email" : "wallet"}):`, userDid, "balance:", await bal());
+
+  // Only registered users can join an org, and registering needs a verified email.
+  // Email login already proved it; a wallet session must prove it with an OTP.
+  if (!emailLogin) {
+    const request = { emailChannel: { emailAddress: email } };
+    await user.otpRequest(request);
+    const verified = await user.otpVerify({ otpCode: await waitForOtp(), request });
+    console.log("1b. otpVerify:", JSON.stringify({ ...verified, email: verified.email ? "(set)" : undefined }));
+    if (verified.status || verified.mergeSuggestion) throw new Error("email not bound to this DID — see otpVerify above");
+  }
+  const reg = await user.submitUserInput({
+    profile: { first_name: "Guardian", last_name: "Test" },
+    organisationDid: orgDid!.replace(/^did:t3n:/, ""), // contract wants bare 40-hex
+  });
+  console.log("1c. registered user:", JSON.stringify(reg));
+
+  await t3n.addOrganisationMember(orgDid!, userDid).catch((e) => console.log("   (add member:", (e as Error).message, ")"));
+  console.log("2. added to org", orgDid);
+
+  await t3n.fundAgent(userDid, toBaseUnits(1), { note: "guardian user test" });
+  console.log("3. funded 1 credit, user balance:", await bal());
+
+  const contractVersion = await getContractVersion(getNodeUrl(), contractName);
+  const customer = JSON.parse(await readFile("customer.json", "utf8"));
+  const stored = await user.executeAndDecode({
+    contract_id: contractName, contract_version: contractVersion, function_name: "store", input: customer,
+  });
+  console.log("4. user self-call store:", stored, "user balance now:", await bal());
+
+  const page = await t3n.getActivityLog({ limit: 10, did: userDid });
+  for (const e of page.entries) console.log("   log:", e.caller_type, e.actor, e.function, e.outcome);
+}
