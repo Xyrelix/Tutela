@@ -93,7 +93,12 @@ export default function WalletsPage() {
       if (!confirmed) return;
     }
 
-    await deleteWallet(wallet.id);
+    try {
+      await deleteWallet(wallet.id);
+    } catch {
+      setNotice('Could not remove the wallet. Try again.');
+      return;
+    }
     setWallets((current) => current.filter((item) => item.id !== wallet.id));
     setNotice('Wallet removed from monitoring.');
   }
