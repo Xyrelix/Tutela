@@ -178,6 +178,13 @@ describe('processLogs', () => {
     expect(db.scan.create).toHaveBeenCalledTimes(1);
   });
 
+  it('alerts every account that monitors the same wallet', async () => {
+    db.wallet.findMany.mockResolvedValue([monitoredWallet('free'), { ...monitoredWallet('free'), id: 'wallet2' }]);
+    await processLogs([approvalLog(WALLET, UNLIMITED)], 'sepolia');
+    const alerted = db.alert.create.mock.calls.map(([{ data }]) => data.walletId);
+    expect(alerted).toEqual(['wallet1', 'wallet2']);
+  });
+
   it('flags an unlimited approval as suspicious for free plans without calling the AI', async () => {
     db.wallet.findMany.mockResolvedValue([monitoredWallet('free')]);
     await processLogs([approvalLog(WALLET, UNLIMITED)], 'sepolia');

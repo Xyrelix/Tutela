@@ -129,20 +129,16 @@ export async function processLogs(logs: AlchemyGraphqlLog[], chain: string): Pro
     },
     include: { user: true },
   });
-  const walletByAddress = new Map<string, (typeof wallets)[number]>();
+  // Several accounts can monitor the same address; each gets its own scan and alert.
+  const walletsByAddress = new Map<string, typeof wallets>();
   for (const wallet of wallets) {
     const key = wallet.address.toLowerCase();
-    if (!walletByAddress.has(key)) {
-      walletByAddress.set(key, wallet);
-    }
+    walletsByAddress.set(key, [...(walletsByAddress.get(key) ?? []), wallet]);
   }
 
   for (const log of candidates) {
+    for (const wallet of walletsByAddress.get(ownerOf(log)) ?? []) {
       const topics = log.topics ?? [];
-      const wallet = walletByAddress.get(ownerOf(log));
-      if (!wallet) {
-        continue;
-      }
 
       const spender = `0x${topics[2].slice(-40)}`;
       const tokenAddress = log.account.address;
@@ -198,6 +194,7 @@ export async function processLogs(logs: AlchemyGraphqlLog[], chain: string): Pro
 
         await dispatchAlert(alert.id);
       }
+    }
   }
 }
 
