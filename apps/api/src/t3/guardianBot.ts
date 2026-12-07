@@ -1,0 +1,205 @@
+// Telegram commands for guardian mode. Sign-up happens entirely in chat: the user
+// proves an email with a Terminal 3 code, their chat id is sealed in the enclave,
+// and Tutela keeps only a keyed hash of it (to recognise the chat) plus their DID.
+import { createHmac } from 'crypto';
+import type { Telegraf } from 'telegraf';
+import { prisma } from '../db/client';
+import { getWalletLimit } from '../lib/plans';
+import { SUPPORTED_CHAINS } from '../monitoring/webhook';
+import { syncWatchedOwnersInBackground } from '../monitoring/watchedOwners';
+import { enrollGuardian, forgetGuardian, isGuardianConfigured, signInWithEmail } from './guardian';
+
+// T3 codes expire after ~60s; give the reply a little slack.
+const OTP_WAIT_MS = 90_000;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Keyed hash of a chat id. Without the server secret it can't be turned back into the id. */
+export function chatKey(chatId: number | string, secret = process.env.JWT_SECRET ?? ''): string {
+  if (!secret) throw new Error('JWT_SECRET is required to key guardian chat hashes');
+  return createHmac('sha256', secret).update(`guardian-chat:${chatId}`).digest('hex');
+}
+
+/** `/watch <address> [chain]` → the wallet to add, or a message explaining what's wrong. */
+export function parseWatch(text: string): { address: string; chain: string } | string {
+  const [, address, chain = 'sepolia'] = text.trim().split(/\s+/);
+  if (!address || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
+    return 'Usage: /watch <wallet address> [chain]\nExample: /watch 0xAbC…123 base-sepolia';
+  }
+  if (!SUPPORTED_CHAINS.includes(chain)) {
+    return `Unsupported chain "${chain}". Supported: ${SUPPORTED_CHAINS.join(', ')}`;
+  }
+  return { address: address.toLowerCase(), chain };
+}
+
+type Flow = { mode: 'enroll' | 'forget'; step: 'email' | 'code'; submitCode?: (code: string) => void };
+// ponytail: in-memory, so a deploy mid-sign-up drops the flow; the user just runs /guardian again.
+const flows = new Map<number, Flow>();
+
+const guardianUser = (chatId: number) => prisma.user.findUnique({ where: { telegramChatKey: chatKey(chatId) } });
+
+async function linkAccount(chatId: number, t3Did: string): Promise<void> {
+  const key = chatKey(chatId);
+  await prisma.$transaction(async (tx) => {
+    // A chat belongs to one guardian account at a time.
+    await tx.user.updateMany({ where: { telegramChatKey: key, NOT: { t3Did } }, data: { telegramChatKey: null } });
+    const existing = await tx.user.findUnique({ where: { t3Did } });
+    // A dashboard user who linked this chat the old way: move the link into the enclave.
+    const legacy = existing ? null : await tx.user.findFirst({ where: { telegramChatId: String(chatId) } });
+    if (existing) {
+      await tx.user.update({ where: { id: existing.id }, data: { telegramChatKey: key } });
+    } else if (legacy) {
+      await tx.user.update({ where: { id: legacy.id }, data: { t3Did, telegramChatKey: key, telegramChatId: null } });
+    } else {
+      await tx.user.create({ data: { t3Did, telegramChatKey: key } });
+    }
+  });
+}
+
+async function unlinkAccount(t3Did: string): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { t3Did } });
+  if (!user) return;
+  if (user.walletAddress) {
+    // A dashboard account outlives guardian mode.
+    await prisma.user.update({ where: { id: user.id }, data: { t3Did: null, telegramChatKey: null } });
+  } else {
+    await prisma.user.delete({ where: { id: user.id } }); // wallets cascade
+    syncWatchedOwnersInBackground();
+  }
+}
+
+async function runFlow(bot: Telegraf, chatId: number, firstName: string, flow: Flow, email: string): Promise<void> {
+  const say = (text: string) => bot.telegram.sendMessage(chatId, text).catch(() => undefined);
+  const getOtpCode = () =>
+    new Promise<string>((resolve, reject) => {
+      flow.step = 'code';
+      flow.submitCode = resolve;
+      void say('Terminal 3 has emailed you a code. Reply with it here within 60 seconds.');
+      setTimeout(() => reject(new Error('otp_timeout')), OTP_WAIT_MS);
+    });
+
+  try {
+    const user = await signInWithEmail(email, getOtpCode);
+    if (flow.mode === 'enroll') {
+      await say('Verified. Sealing your chat in the enclave…');
+      await enrollGuardian(user, String(chatId), firstName);
+      await linkAccount(chatId, user.did);
+      await say(
+        'Guardian mode is on. Your chat id now lives only inside a Terminal 3 enclave; Tutela keeps no copy.\n\n' +
+          'Add a wallet to watch: /watch <address> [chain]\nSee your wallets: /wallets\nTurn it off: /forget'
+      );
+    } else {
+      await forgetGuardian(user);
+      await unlinkAccount(user.did);
+      await say('Done. Your sealed chat id was deleted from the enclave and your guardian wallets were removed.');
+    }
+  } catch (err) {
+    const timedOut = (err as Error).message === 'otp_timeout';
+    console.error(`[guardian] ${flow.mode} failed:`, (err as Error).message);
+    await say(
+      timedOut
+        ? 'The code expired before it arrived here. Send /guardian to try again.'
+        : 'Something went wrong talking to Terminal 3. Please try again in a minute.'
+    );
+  } finally {
+    flows.delete(chatId);
+  }
+}
+
+export function registerGuardianCommands(bot: Telegraf): void {
+  const unavailable = 'Guardian mode is not available right now.';
+
+  bot.command('guardian', async (ctx) => {
+    if (!isGuardianConfigured()) return void (await ctx.reply(unavailable));
+    flows.set(ctx.chat.id, { mode: 'enroll', step: 'email' });
+    await ctx.reply(
+      'Guardian mode sends wallet risk alerts here while keeping the link between your wallets and this chat ' +
+        'sealed inside a Terminal 3 enclave.\n\nSend your email address. Terminal 3 will email you a 6-digit code ' +
+        '(Tutela never stores your email). /cancel to stop.'
+    );
+  });
+
+  bot.command('forget', async (ctx) => {
+    if (!isGuardianConfigured()) return void (await ctx.reply(unavailable));
+    if (!(await guardianUser(ctx.chat.id))) return void (await ctx.reply('Guardian mode is not on for this chat.'));
+    flows.set(ctx.chat.id, { mode: 'forget', step: 'email' });
+    await ctx.reply('To delete your sealed chat id, confirm with the email you signed up with. /cancel to stop.');
+  });
+
+  bot.command('cancel', async (ctx) => {
+    flows.delete(ctx.chat.id);
+    await ctx.reply('Cancelled.');
+  });
+
+  bot.command('watch', async (ctx) => {
+    const user = await guardianUser(ctx.chat.id);
+    if (!user) return void (await ctx.reply('Turn on guardian mode first: /guardian'));
+    const parsed = parseWatch(ctx.message.text);
+    if (typeof parsed === 'string') return void (await ctx.reply(parsed));
+
+    const wallets = await prisma.wallet.findMany({ where: { userId: user.id } });
+    if (wallets.some((w) => w.address.toLowerCase() === parsed.address && w.chain === parsed.chain)) {
+      return void (await ctx.reply('Already watching that wallet.'));
+    }
+    const limit = getWalletLimit(user.plan);
+    if (limit !== null && wallets.length >= limit) {
+      return void (await ctx.reply(`You can watch up to ${limit} wallets. Remove one with /unwatch <address>.`));
+    }
+    await prisma.wallet.create({ data: { ...parsed, userId: user.id } });
+    // Alchemy only delivers events for owners in its filter.
+    syncWatchedOwnersInBackground();
+    await ctx.reply(`Watching ${parsed.address} on ${parsed.chain}. Risky approvals will be reported here.`);
+  });
+
+  bot.command('unwatch', async (ctx) => {
+    const user = await guardianUser(ctx.chat.id);
+    if (!user) return void (await ctx.reply('Guardian mode is not on for this chat.'));
+    const address = ctx.message.text.trim().split(/\s+/)[1]?.toLowerCase();
+    if (!address) return void (await ctx.reply('Usage: /unwatch <wallet address>'));
+    const { count } = await prisma.wallet.deleteMany({
+      where: { userId: user.id, address: { equals: address, mode: 'insensitive' } },
+    });
+    if (count) syncWatchedOwnersInBackground();
+    await ctx.reply(count ? `Stopped watching ${address}.` : 'You are not watching that wallet.');
+  });
+
+  bot.command('wallets', async (ctx) => {
+    const user = await guardianUser(ctx.chat.id);
+    if (!user) return void (await ctx.reply('Turn on guardian mode first: /guardian'));
+    const wallets = await prisma.wallet.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'asc' } });
+    await ctx.reply(
+      wallets.length
+        ? `Watching:\n${wallets.map((w) => `• ${w.address} (${w.chain})`).join('\n')}`
+        : 'No wallets yet. Add one: /watch <address> [chain]'
+    );
+  });
+
+  // Replies during a sign-up: the email, then the code. Everything else passes through.
+  bot.on('text', async (ctx, next) => {
+    const flow = flows.get(ctx.chat.id);
+    if (!flow) return next();
+    const text = ctx.message.text.trim();
+
+    if (flow.step === 'email') {
+      if (!EMAIL_RE.test(text)) return void (await ctx.reply('That does not look like an email address. Try again, or /cancel.'));
+      flow.step = 'code';
+      await ctx.reply('Asking Terminal 3 to send your code…');
+      // Not awaited: the code arrives as a later message, which this handler must be free to receive.
+      void runFlow(bot as Telegraf, ctx.chat.id, ctx.from.first_name ?? '', flow, text);
+      return;
+    }
+    if (!flow.submitCode) return void (await ctx.reply('Your code is on its way. Give it a few seconds.'));
+    if (!/^\d{4,8}$/.test(text)) return void (await ctx.reply('Send just the digits of the code.'));
+    flow.submitCode(text);
+  });
+
+  bot.telegram
+    .setMyCommands([
+      { command: 'guardian', description: 'Private wallet alerts, sealed in a T3 enclave' },
+      { command: 'watch', description: 'Watch a wallet: /watch <address> [chain]' },
+      { command: 'wallets', description: 'List watched wallets' },
+      { command: 'unwatch', description: 'Stop watching a wallet' },
+      { command: 'forget', description: 'Turn off guardian mode and delete your sealed data' },
+      { command: 'cancel', description: 'Cancel the current step' },
+    ])
+    .catch((err) => console.error('[guardian] setMyCommands failed', err));
+}
