@@ -9,7 +9,10 @@ datasource db {
 
 model User {
   id                        String    @id @default(cuid())
-  walletAddress             String    @unique
+  // Null for guardian users who signed up from Telegram and never connected a wallet.
+  walletAddress             String?   @unique
+  // Terminal 3 identity; set once the user enrolls in guardian mode.
+  t3Did                     String?   @unique
   role                      String    @default("user")
   plan                      String    @default("free")
   permissions               String[]  @default([])
