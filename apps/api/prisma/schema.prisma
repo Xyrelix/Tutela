@@ -13,6 +13,9 @@ model User {
   walletAddress             String?   @unique
   // Terminal 3 identity; set once the user enrolls in guardian mode.
   t3Did                     String?   @unique
+  // HMAC of the guardian user's Telegram chat id, keyed with a server secret: lets the
+  // bot recognise them without storing the chat id itself (that lives in the enclave).
+  telegramChatKey           String?   @unique
   role                      String    @default("user")
   plan                      String    @default("free")
   permissions               String[]  @default([])
