@@ -1,4 +1,4 @@
-import { chatKey, parseWatch } from './guardianBot';
+import { chatKey, isRetryableOtpError, parseWatch } from './guardianBot';
 
 jest.mock('../db/client', () => ({ prisma: {} }));
 jest.mock('./guardian', () => ({}));
@@ -29,5 +29,14 @@ describe('parseWatch', () => {
     expect(parseWatch('/watch')).toMatch(/Usage/);
     expect(parseWatch('/watch 0x123')).toMatch(/Usage/);
     expect(parseWatch(`/watch ${addr} dogechain`)).toMatch(/Unsupported chain/);
+  });
+});
+
+describe('isRetryableOtpError', () => {
+  it('retries codes T3 refused, not our own reply timeout or other failures', () => {
+    expect(isRetryableOtpError('RPC Error: OTP has expired [68e5]')).toBe(true);
+    expect(isRetryableOtpError('RPC Error: invalid code')).toBe(true);
+    expect(isRetryableOtpError('otp_timeout')).toBe(false);
+    expect(isRetryableOtpError('insufficient credit')).toBe(false);
   });
 });

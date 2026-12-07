@@ -12,6 +12,12 @@ import { enrollGuardian, forgetGuardian, isGuardianConfigured, signInWithEmail }
 // T3 codes expire after ~60s; give the reply a little slack.
 const OTP_WAIT_MS = 90_000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OTP_ATTEMPTS = 3;
+
+/** T3 refused the code (expired or wrong): worth sending a fresh one. Our own reply timeout is not. */
+export function isRetryableOtpError(message: string): boolean {
+  return /otp|code/i.test(message) && message !== 'otp_timeout';
+}
 
 /** Keyed hash of a chat id. Without the server secret it can't be turned back into the id. */
 export function chatKey(chatId: number | string, secret = process.env.JWT_SECRET ?? ''): string {
@@ -73,12 +79,23 @@ async function runFlow(bot: Telegraf, chatId: number, firstName: string, flow: F
     new Promise<string>((resolve, reject) => {
       flow.step = 'code';
       flow.submitCode = resolve;
-      void say('Terminal 3 has emailed you a code. Reply with it here within 60 seconds.');
+      void say('Terminal 3 has emailed you a code. Reply with it here right away: it expires in about 60 seconds.');
       setTimeout(() => reject(new Error('otp_timeout')), OTP_WAIT_MS);
     });
 
   try {
-    const user = await signInWithEmail(email, getOtpCode);
+    let user: Awaited<ReturnType<typeof signInWithEmail>> | undefined;
+    // Codes live ~60s, which is tight via email + Telegram: on expiry, send a fresh one.
+    for (let attempt = 1; !user; attempt++) {
+      try {
+        user = await signInWithEmail(email, getOtpCode);
+      } catch (err) {
+        const message = (err as Error).message;
+        if (attempt >= OTP_ATTEMPTS || !isRetryableOtpError(message)) throw err;
+        flow.submitCode = undefined;
+        await say(`That code ${/expired/i.test(message) ? 'expired' : 'was not accepted'}. Sending a new one (try ${attempt + 1} of ${OTP_ATTEMPTS})…`);
+      }
+    }
     if (flow.mode === 'enroll') {
       await say('Verified. Sealing your chat in the enclave…');
       await enrollGuardian(user, String(chatId), firstName);
@@ -93,12 +110,14 @@ async function runFlow(bot: Telegraf, chatId: number, firstName: string, flow: F
       await say('Done. Your sealed chat id was deleted from the enclave and your guardian wallets were removed.');
     }
   } catch (err) {
-    const timedOut = (err as Error).message === 'otp_timeout';
-    console.error(`[guardian] ${flow.mode} failed:`, (err as Error).message);
+    const message = (err as Error).message;
+    console.error(`[guardian] ${flow.mode} failed:`, message);
     await say(
-      timedOut
-        ? 'The code expired before it arrived here. Send /guardian to try again.'
-        : 'Something went wrong talking to Terminal 3. Please try again in a minute.'
+      message === 'otp_timeout'
+        ? 'No code arrived here in time. Send /guardian to start again.'
+        : isRetryableOtpError(message)
+          ? 'The code still did not work after a few tries. Send /guardian to start again with your inbox open.'
+          : 'Something went wrong talking to Terminal 3. Please try again in a minute.'
     );
   } finally {
     flows.delete(chatId);
@@ -113,8 +132,9 @@ export function registerGuardianCommands(bot: Telegraf): void {
     flows.set(ctx.chat.id, { mode: 'enroll', step: 'email' });
     await ctx.reply(
       'Guardian mode sends wallet risk alerts here while keeping the link between your wallets and this chat ' +
-        'sealed inside a Terminal 3 enclave.\n\nSend your email address. Terminal 3 will email you a 6-digit code ' +
-        '(Tutela never stores your email). /cancel to stop.'
+        'sealed inside a Terminal 3 enclave.\n\nOpen your email inbox first, then send your email address here. ' +
+        'Terminal 3 will email you a 6-digit code that expires in about 60 seconds (Tutela never stores your email). ' +
+        '/cancel to stop.'
     );
   });
 
