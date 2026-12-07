@@ -8,7 +8,8 @@ import walletRoutes from './wallets/routes';
 import webhookRoutes from './monitoring/webhook';
 import actionRoutes from './actions/routes';
 import dashboardRoutes from './dashboard/routes';
-import { startTelegramBot } from './actions/telegramBot';
+import { startTelegramBot, telegramBot } from './actions/telegramBot';
+import { registerGuardianCommands } from './t3/guardianBot';
 import { syncWatchedOwnersInBackground } from './monitoring/watchedOwners';
 
 dotenv.config();
@@ -68,5 +69,7 @@ app.listen(port, () => {
   console.log(`Tutela API listening on port ${port}`);
 });
 
+// Guardian commands must be registered before the bot starts polling.
+if (telegramBot) registerGuardianCommands(telegramBot);
 startTelegramBot();
 syncWatchedOwnersInBackground();

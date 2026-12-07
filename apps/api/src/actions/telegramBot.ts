@@ -34,7 +34,10 @@ export function startTelegramBot(): void {
   telegramBot.start(async (ctx) => {
     const code = ctx.startPayload;
     if (!code) {
-      await ctx.reply('Send /start followed by the linking code shown in your Tutela dashboard.');
+      await ctx.reply(
+        'Welcome to Tutela. Send /guardian to get private wallet risk alerts here, sealed in a ' +
+          'Terminal 3 enclave. Already have a dashboard account? Send /start followed by its linking code.'
+      );
       return;
     }
 
