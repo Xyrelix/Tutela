@@ -6,8 +6,10 @@ import type { T3nClient, GuestToHostHandlers } from '@terminal3/t3n-sdk';
 type Sdk = typeof import('@terminal3/t3n-sdk');
 
 const TELEGRAM_HOST = 'api.telegram.org';
-// A new user's own calls (register, enroll, grant) cost a few credits.
-const USER_CREDITS = 5;
+// What a user must hold to enroll. Creating the grant needs 10,000 credits *held* (not
+// spent); enrollment itself spends ~280 (measured on testnet, Dec 2026).
+// ponytail: funded credits can't be taken back, so each user ties up ~10k; ~95 users per 1M.
+const USER_CREDIT_TARGET = Number(process.env.T3_USER_CREDITS ?? 10_500);
 // Each alert is an outbound HTTPS call from the enclave: ~70 credits.
 const AGENT_TOPUP_CREDITS = 500;
 
@@ -97,6 +99,16 @@ export async function signInWithEmail(email: string, getOtpCode: () => Promise<s
   return { client, did };
 }
 
+/** Prefix a failure with the step it happened in, so logs say which T3 call broke. */
+async function step<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof Error) err.message = `${name}: ${err.message}`;
+    throw err;
+  }
+}
+
 /**
  * Enroll a signed-in user: register them under the Tutela org, make sure they can
  * pay for their own calls, seal their chat id, and let Tutela's agent send alerts.
@@ -105,31 +117,38 @@ export async function enrollGuardian(user: { client: T3nClient; did: string }, c
   const { t3 } = await sdk();
   const { orgDid, agentDid, contract } = config();
 
-  await user.client.submitUserInput({
-    profile: { first_name: firstName.slice(0, 64) || 'Tutela', last_name: 'User' },
-    organisationDid: orgDid.replace(/^did:t3n:/, ''), // the contract wants bare 40-hex
-  });
+  await step('register', () =>
+    user.client.submitUserInput({
+      profile: { first_name: firstName.slice(0, 64) || 'Tutela', last_name: 'User' },
+      organisationDid: orgDid.replace(/^did:t3n:/, ''), // the contract wants bare 40-hex
+    })
+  );
 
-  // Only org members can be funded. Top up only when low, so repeat enrollments don't drain credits.
-  const balance = (await user.client.getBalance()).available;
-  if (balance < t3.toBaseUnits(2)) {
-    await withTenant(async (t3n) => {
+  // Only org members can be funded. Top up to the target, so repeat enrollments only cover what was spent.
+  const balance = (await step('balance', () => user.client.getBalance())).available;
+  const shortfall = Math.ceil(t3.toBaseUnits(USER_CREDIT_TARGET) - balance);
+  if (shortfall > 0) {
+    await step('fund', () => withTenant(async (t3n) => {
       await t3n.addOrganisationMember(orgDid, user.did).catch((err) => {
         console.warn('[guardian] addOrganisationMember failed (may already be a member)', (err as Error).message);
       });
-      await t3n.fundAgent(user.did, t3.toBaseUnits(USER_CREDITS), { note: 'guardian enrollment' });
-    });
+      await t3n.fundAgent(user.did, shortfall, { note: 'guardian enrollment' });
+    }));
   }
 
-  await user.client.executeAndDecode({
-    contract_id: contract,
-    contract_version: await contractVersion(contract),
-    function_name: 'enroll',
-    input: { chat_id: chatId },
-  });
+  await step('seal', async () =>
+    user.client.executeAndDecode({
+      contract_id: contract,
+      contract_version: await contractVersion(contract),
+      function_name: 'enroll',
+      input: { chat_id: chatId },
+    })
+  );
 
-  await user.client.updateMemberDelegation(
-    t3.fanOutGrant({ grantee: agentDid, contract_id: contract, scopes: [], allowed_hosts: [TELEGRAM_HOST] }, ['alert'])
+  await step('grant', () =>
+    user.client.updateMemberDelegation(
+      t3.fanOutGrant({ grantee: agentDid, contract_id: contract, scopes: [], allowed_hosts: [TELEGRAM_HOST] }, ['alert'])
+    )
   );
 }
 
