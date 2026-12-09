@@ -109,6 +109,7 @@ export interface Me {
   role: string;
   plan: string;
   telegramLinked: boolean;
+  telegramGuardian: boolean;
 }
 
 export interface TelegramLinkCode {

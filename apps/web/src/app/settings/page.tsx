@@ -139,8 +139,12 @@ export default function SettingsPage() {
                 ['Wallet', shortWallet(me.walletAddress), 'Signed in with'],
                 [
                   'Telegram',
-                  me.telegramLinked ? 'Linked' : 'Not linked',
-                  me.telegramLinked ? 'Alerts are active' : 'Connect to get alerts',
+                  me.telegramGuardian ? 'Guardian' : me.telegramLinked ? 'Linked' : 'Not linked',
+                  me.telegramGuardian
+                    ? 'Chat sealed in T3'
+                    : me.telegramLinked
+                      ? 'Alerts are active'
+                      : 'Connect to get alerts',
                 ],
               ].map(([label, value, detail], index) => (
                 <motion.div
@@ -199,10 +203,17 @@ export default function SettingsPage() {
                 </div>
                 {me.telegramLinked && (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#6dce9a]/10 px-3 py-1 text-[11px] text-[#6dce9a]">
-                    Connected
+                    {me.telegramGuardian ? 'Guardian mode' : 'Connected'}
                   </span>
                 )}
               </div>
+
+              {me.telegramGuardian && (
+                <p className="mt-6 border-t border-white/[0.07] pt-5 text-xs text-white/45">
+                  Your Telegram chat is sealed in a Terminal 3 enclave, and alerts are sent from inside
+                  it. Tutela stores no chat id. Turn it off with /forget in the bot.
+                </p>
+              )}
 
               {!me.telegramLinked && isFreePlan && (
                 <div className="mt-6 border-t border-white/[0.07] pt-5">
