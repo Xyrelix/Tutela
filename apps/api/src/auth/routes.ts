@@ -155,7 +155,9 @@ router.get(
       walletAddress: user.walletAddress,
       role: user.role,
       plan: user.plan,
-      telegramLinked: Boolean(user.telegramChatId),
+      // Guardian users are linked too: their chat id is sealed in T3, not stored here.
+      telegramLinked: Boolean(user.telegramChatId || user.t3Did),
+      telegramGuardian: Boolean(user.t3Did),
     });
   })
 );
