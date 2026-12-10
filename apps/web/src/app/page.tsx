@@ -27,6 +27,7 @@ const navItems = [
   { label: 'Product', href: '#product' },
   { label: 'How it works', href: '#workflow' },
   { label: 'Pricing', href: '#pricing' },
+  { label: 'Guardian', href: '/guardian' },
 ];
 
 const chainLogos = [
@@ -326,6 +327,9 @@ export default function Home() {
       {mobileOpen && (
         <div className="fixed top-[76px] right-5 z-20 w-fit rounded-xl border border-white/10 bg-[#13151a] p-4 md:hidden">
           <div className="grid gap-1 text-sm text-white/70">
+            <Link href="/guardian" className="rounded-lg px-3 py-2 text-center hover:bg-white/5">
+              Guardian
+            </Link>
             <Link href="/login" className="rounded-lg px-3 py-2 text-center hover:bg-white/5">
               Log in
             </Link>
