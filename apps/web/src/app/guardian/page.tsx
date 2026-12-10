@@ -58,6 +58,18 @@ export default async function GuardianPage() {
           >
             Open the bot and send /guardian
           </a>
+          <p className="mt-3 text-xs text-white/45">
+            No Telegram app on this computer?{' '}
+            <a
+              href="https://web.telegram.org/k/#@tutela_alert_bot"
+              target="_blank"
+              rel="noreferrer"
+              className="text-white underline-offset-2 hover:underline"
+            >
+              Open it in Telegram Web
+            </a>
+            .
+          </p>
         </div>
 
         {stats ? (
