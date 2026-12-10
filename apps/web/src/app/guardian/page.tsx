@@ -1,3 +1,5 @@
+import { GuardianCharts, type ChainRow, type DailyRow, type GrowthRow } from '@/components/GuardianCharts';
+
 export const metadata = {
   title: 'Guardian mode — Tutela',
   description: 'Private wallet alerts on Terminal 3: live usage numbers.',
@@ -13,6 +15,9 @@ type Stats = {
   alerts: number;
   contractId: string | null;
   orgDid: string | null;
+  daily?: DailyRow[];
+  growth?: GrowthRow[];
+  chains?: ChainRow[];
 };
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
@@ -77,14 +82,17 @@ export default async function GuardianPage() {
             {tiles.map(([label, value, detail]) => (
               <div key={label} className="bg-[#101217] p-6 sm:p-7">
                 <p className="text-[11px] text-white/40">{label}</p>
-                <p className="mt-5 text-3xl font-medium tracking-[-0.05em] tabular-nums">
+                <p className="mt-5 text-3xl font-medium tracking-[-0.05em]">
                   {(value ?? 0).toLocaleString('en-US')}
                 </p>
                 <p className="mt-2 text-xs text-[#6dce9a]/80">{detail}</p>
               </div>
             ))}
           </div>
-        ) : (
+        ) : null}
+        {stats?.daily && stats.growth && stats.chains ? (
+          <GuardianCharts daily={stats.daily} growth={stats.growth} chains={stats.chains} />
+        ) : stats ? null : (
           <p className="mt-8 text-sm text-white/45">Live numbers are unavailable right now. Try again in a minute.</p>
         )}
 
