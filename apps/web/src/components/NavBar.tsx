@@ -20,7 +20,6 @@ const LINKS: Array<{ href: string; label: string }> = [
   { href: '/risk-feed', label: 'Risk Feed' },
   { href: '/approvals', label: 'Approvals' },
   { href: '/alerts', label: 'Alerts' },
-  { href: '/guardian', label: 'Guardian' },
 ];
 
 function useAuthed() {
