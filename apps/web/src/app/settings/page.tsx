@@ -215,6 +215,24 @@ export default function SettingsPage() {
                 </p>
               )}
 
+              {!me.telegramGuardian && (
+                <p className="mt-6 border-t border-white/[0.07] pt-5 text-xs text-white/45">
+                  Want alerts without Tutela storing your chat? Free on every plan:{' '}
+                  <a
+                    href="https://t.me/tutela_alert_bot"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-white underline-offset-2 hover:underline"
+                  >
+                    turn on guardian mode
+                  </a>{' '}
+                  by sending /guardian to the bot.{' '}
+                  <Link href="/guardian" className="text-white/70 underline-offset-2 hover:underline">
+                    How it works
+                  </Link>
+                </p>
+              )}
+
               {!me.telegramLinked && isFreePlan && (
                 <div className="mt-6 border-t border-white/[0.07] pt-5">
                   <p className="text-xs text-white/45">
