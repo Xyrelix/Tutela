@@ -20,6 +20,7 @@ import { ArbitrumLogo, BaseLogo, OptimismLogo, PolygonLogo } from '@/components/
 import ShaderDemoATC from '@/components/ui/atc-shader';
 import { HoverFooter } from '@/components/ui/hover-footer';
 import PricingSection from '@/components/ui/pricing-section';
+import { GuardianSection } from '@/components/GuardianSection';
 
 const MotionLink = motion.create(Link);
 
@@ -588,6 +589,7 @@ export default function Home() {
             ))}
           </div>
         </section>
+        <GuardianSection />
         <PricingSection />
         <section className="px-5 pt-8 pb-24 sm:px-8 lg:px-10">
           <motion.div
