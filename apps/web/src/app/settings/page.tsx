@@ -215,7 +215,7 @@ export default function SettingsPage() {
                 </p>
               )}
 
-              {!me.telegramGuardian && (
+              {!me.telegramGuardian && !(isFreePlan && !me.telegramLinked) && (
                 <p className="mt-6 border-t border-white/[0.07] pt-5 text-xs text-white/45">
                   Want alerts without Tutela storing your chat? Free on every plan:{' '}
                   <a
@@ -235,12 +235,25 @@ export default function SettingsPage() {
 
               {!me.telegramLinked && isFreePlan && (
                 <div className="mt-6 border-t border-white/[0.07] pt-5">
-                  <p className="text-xs text-white/45">
-                    Telegram alerts are a Sentinel-plan feature.{' '}
+                  <p className="text-xs leading-5 text-white/45">
+                    Get Telegram alerts free with{' '}
+                    <a
+                      href="https://t.me/tutela_alert_bot"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-white underline-offset-2 hover:underline"
+                    >
+                      guardian mode
+                    </a>
+                    : send /guardian to the bot, and Tutela never stores your chat.{' '}
+                    <Link href="/guardian" className="text-white/70 underline-offset-2 hover:underline">
+                      How it works
+                    </Link>
+                    . Or{' '}
                     <Link href="/#pricing" className="text-white hover:text-[#6dce9a]">
-                      Upgrade to Sentinel
+                      upgrade to Sentinel
                     </Link>{' '}
-                    to get risky-approval alerts sent straight to Telegram.
+                    to link Telegram to this account directly.
                   </p>
                 </div>
               )}
