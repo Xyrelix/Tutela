@@ -8,6 +8,7 @@ import walletRoutes from './wallets/routes';
 import webhookRoutes from './monitoring/webhook';
 import actionRoutes from './actions/routes';
 import dashboardRoutes from './dashboard/routes';
+import guardianRoutes from './t3/routes';
 import { startTelegramBot, telegramBot } from './actions/telegramBot';
 import { registerGuardianCommands } from './t3/guardianBot';
 import { syncWatchedOwnersInBackground } from './monitoring/watchedOwners';
@@ -58,6 +59,7 @@ app.use('/api/wallets', walletRoutes);
 app.use('/api/webhooks', webhookRoutes);
 app.use('/api/actions', actionRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/guardian', guardianRoutes);
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(err);
