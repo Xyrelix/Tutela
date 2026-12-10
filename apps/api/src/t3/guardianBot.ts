@@ -54,9 +54,9 @@ async function linkAccount(chatId: number, t3Did: string): Promise<void> {
     if (existing) {
       await tx.user.update({ where: { id: existing.id }, data: { telegramChatKey: key } });
     } else if (legacy) {
-      await tx.user.update({ where: { id: legacy.id }, data: { t3Did, telegramChatKey: key, telegramChatId: null } });
+      await tx.user.update({ where: { id: legacy.id }, data: { t3Did, telegramChatKey: key, telegramChatId: null, guardianSince: new Date() } });
     } else {
-      await tx.user.create({ data: { t3Did, telegramChatKey: key } });
+      await tx.user.create({ data: { t3Did, telegramChatKey: key, guardianSince: new Date() } });
     }
   });
 }
@@ -66,7 +66,7 @@ async function unlinkAccount(t3Did: string): Promise<void> {
   if (!user) return;
   if (user.walletAddress) {
     // A dashboard account outlives guardian mode.
-    await prisma.user.update({ where: { id: user.id }, data: { t3Did: null, telegramChatKey: null } });
+    await prisma.user.update({ where: { id: user.id }, data: { t3Did: null, telegramChatKey: null, guardianSince: null } });
   } else {
     await prisma.user.delete({ where: { id: user.id } }); // wallets cascade
     syncWatchedOwnersInBackground();
