@@ -20,6 +20,7 @@ const LINKS: Array<{ href: string; label: string }> = [
   { href: '/risk-feed', label: 'Risk Feed' },
   { href: '/approvals', label: 'Approvals' },
   { href: '/alerts', label: 'Alerts' },
+  { href: '/guardian', label: 'Guardian' },
 ];
 
 function useAuthed() {
@@ -160,7 +161,7 @@ export function Sidebar() {
   }
 
   const isPublicOnlyPage =
-    pathname === '/login' || pathname === '/register' || pathname === '/terms' || pathname === '/privacy' || pathname === '/guardian';
+    pathname === '/login' || pathname === '/register' || pathname === '/terms' || pathname === '/privacy';
   if (pathname === '/' || isPublicOnlyPage || !authed) {
     return null;
   }
