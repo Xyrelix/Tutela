@@ -270,6 +270,23 @@ export default function SettingsPage() {
                         >
                           Open Telegram &amp; link
                         </a>
+                      ) : null}
+                      {deepLink ? (
+                        <p className="text-xs text-white/45">
+                          No Telegram app?{' '}
+                          <a
+                            href={`https://web.telegram.org/k/#@${linkCode.botUsername}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-white underline-offset-2 hover:underline"
+                          >
+                            Open it in Telegram Web
+                          </a>{' '}
+                          and send{' '}
+                          <code className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[11px]">
+                            /start {linkCode.code}
+                          </code>
+                        </p>
                       ) : (
                         <p className="text-xs text-white/45">
                           Message the Tutela Telegram bot with{' '}
