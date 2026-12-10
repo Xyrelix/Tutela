@@ -160,7 +160,7 @@ export function Sidebar() {
   }
 
   const isPublicOnlyPage =
-    pathname === '/login' || pathname === '/register' || pathname === '/terms' || pathname === '/privacy';
+    pathname === '/login' || pathname === '/register' || pathname === '/terms' || pathname === '/privacy' || pathname === '/guardian';
   if (pathname === '/' || isPublicOnlyPage || !authed) {
     return null;
   }
