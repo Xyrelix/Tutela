@@ -246,3 +246,9 @@ export async function getTelegramLinkCode(): Promise<TelegramLinkCode> {
   const { data } = await apiClient.post<TelegramLinkCode>('/api/actions/telegram/link-code');
   return data;
 }
+
+/** A one-time code that opens the bot's guardian sign-up for this account: /start guardian-<code>. */
+export async function getGuardianLinkCode(): Promise<TelegramLinkCode> {
+  const { data } = await apiClient.post<TelegramLinkCode>('/api/actions/telegram/guardian-code');
+  return data;
+}
