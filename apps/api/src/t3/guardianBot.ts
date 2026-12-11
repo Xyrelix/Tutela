@@ -37,23 +37,66 @@ export function parseWatch(text: string): { address: string; chain: string } | s
   return { address: address.toLowerCase(), chain };
 }
 
-type Flow = { mode: 'enroll' | 'forget'; step: 'email' | 'code'; submitCode?: (code: string) => void };
+type Flow = {
+  mode: 'enroll' | 'forget';
+  step: 'email' | 'code';
+  submitCode?: (code: string) => void;
+  // Set when the sign-up was opened from a dashboard account's Settings page.
+  dashboardUserId?: string;
+};
 // ponytail: in-memory, so a deploy mid-sign-up drops the flow; the user just runs /guardian again.
 const flows = new Map<number, Flow>();
 
 const guardianUser = (chatId: number) => prisma.user.findUnique({ where: { telegramChatKey: chatKey(chatId) } });
 
-async function linkAccount(chatId: number, t3Did: string): Promise<void> {
+/**
+ * Record that this chat's guardian identity is `t3Did`. When the sign-up started from a
+ * dashboard account (`dashboardUserId`), guardian mode is attached to that account, so its
+ * wallets get the enclave alerts; a separate Telegram-only account for the same identity
+ * is folded into it.
+ */
+export async function linkAccount(chatId: number, t3Did: string, dashboardUserId?: string): Promise<void> {
   const key = chatKey(chatId);
   await prisma.$transaction(async (tx) => {
-    // A chat belongs to one guardian account at a time.
-    await tx.user.updateMany({ where: { telegramChatKey: key, NOT: { t3Did } }, data: { telegramChatKey: null } });
     const existing = await tx.user.findUnique({ where: { t3Did } });
-    // A dashboard user who linked this chat the old way: move the link into the enclave.
-    const legacy = existing ? null : await tx.user.findFirst({ where: { telegramChatId: String(chatId) } });
+    const target = dashboardUserId ? await tx.user.findUnique({ where: { id: dashboardUserId } }) : null;
+
+    if (target && existing && existing.id !== target.id) {
+      if (existing.walletAddress) {
+        // Another dashboard account had this identity: it moves to the one that asked.
+        await tx.user.update({ where: { id: existing.id }, data: { t3Did: null, telegramChatKey: null, guardianSince: null } });
+      } else {
+        // A Telegram-only guardian account: bring its wallets over, then drop it.
+        const have = await tx.wallet.findMany({ where: { userId: target.id }, select: { address: true, chain: true } });
+        const seen = new Set(have.map((w) => `${w.address.toLowerCase()}:${w.chain}`));
+        const theirs = await tx.wallet.findMany({ where: { userId: existing.id } });
+        const moving = theirs.filter((w) => !seen.has(`${w.address.toLowerCase()}:${w.chain}`)).map((w) => w.id);
+        await tx.wallet.updateMany({ where: { id: { in: moving } }, data: { userId: target.id } });
+        await tx.user.delete({ where: { id: existing.id } });
+      }
+    }
+
+    // A chat belongs to one guardian account at a time.
+    const owner = target ?? existing;
+    await tx.user.updateMany({
+      where: { telegramChatKey: key, ...(owner ? { NOT: { id: owner.id } } : {}) },
+      data: { telegramChatKey: null },
+    });
+
+    if (target) {
+      await tx.user.update({
+        where: { id: target.id },
+        data: { t3Did, telegramChatKey: key, telegramChatId: null, guardianSince: target.guardianSince ?? new Date() },
+      });
+      return;
+    }
     if (existing) {
       await tx.user.update({ where: { id: existing.id }, data: { telegramChatKey: key } });
-    } else if (legacy) {
+      return;
+    }
+    // A dashboard user who linked this chat the old way: move the link into the enclave.
+    const legacy = await tx.user.findFirst({ where: { telegramChatId: String(chatId) } });
+    if (legacy) {
       await tx.user.update({ where: { id: legacy.id }, data: { t3Did, telegramChatKey: key, telegramChatId: null, guardianSince: new Date() } });
     } else {
       await tx.user.create({ data: { t3Did, telegramChatKey: key, guardianSince: new Date() } });
@@ -99,7 +142,7 @@ async function runFlow(bot: Telegraf, chatId: number, firstName: string, flow: F
     if (flow.mode === 'enroll') {
       await say('Verified. Sealing your chat in the enclave…');
       await enrollGuardian(user, String(chatId), firstName);
-      await linkAccount(chatId, user.did);
+      await linkAccount(chatId, user.did, flow.dashboardUserId);
       await say(
         'Guardian mode is on. Your chat id now lives only inside a Terminal 3 enclave; Tutela keeps no copy.\n\n' +
           'Add a wallet to watch: /watch <address> [chain]\nSee your wallets: /wallets\nTurn it off: /forget'
