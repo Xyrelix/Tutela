@@ -28,7 +28,7 @@ const navItems = [
   { label: 'Product', href: '#product' },
   { label: 'How it works', href: '#workflow' },
   { label: 'Pricing', href: '#pricing' },
-  { label: 'GUARDIAN', href: '/guardian' },
+  { label: 'GUARDIAN', href: '#guardian' },
 ];
 
 const chainLogos = [
