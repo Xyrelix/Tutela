@@ -28,7 +28,7 @@ const navItems = [
   { label: 'Product', href: '#product' },
   { label: 'How it works', href: '#workflow' },
   { label: 'Pricing', href: '#pricing' },
-  { label: 'GUARDIAN', href: '#guardian' },
+  { label: 'GUARDIAN', href: '#guardian', isNew: true },
 ];
 
 const chainLogos = [
@@ -294,8 +294,15 @@ export default function Home() {
           </Link>
           <nav className="hidden items-center gap-8 text-[13px] text-white/55 md:flex">
             {navItems.map((item) => (
-              <a key={item.href} href={item.href} className="transition-colors hover:text-white">
+              <a
+                key={item.href}
+                href={item.href}
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
+              >
                 {item.label}
+                {'isNew' in item && item.isNew && (
+                  <span className="rounded-full bg-[#6dce9a] px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.08em] text-[#08110d]">NEW</span>
+                )}
               </a>
             ))}
           </nav>
@@ -331,9 +338,10 @@ export default function Home() {
             <a
               href="#guardian"
               onClick={() => setMobileOpen(false)}
-              className="rounded-lg px-3 py-2 text-center hover:bg-white/5"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 hover:bg-white/5"
             >
               GUARDIAN
+              <span className="rounded-full bg-[#6dce9a] px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.08em] text-[#08110d]">NEW</span>
             </a>
             <Link href="/login" className="rounded-lg px-3 py-2 text-center hover:bg-white/5">
               Log in
