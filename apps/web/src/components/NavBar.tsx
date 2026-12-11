@@ -70,6 +70,8 @@ export function NavBar() {
   }
 
   const isAuthPage = pathname === '/login' || pathname === '/register';
+  // A public page: no sidebar there, and the logo sits in the middle of the bar.
+  const isGuardianPage = pathname === '/guardian';
 
   if (isAuthPage) {
     return (
@@ -92,7 +94,7 @@ export function NavBar() {
       <header className="fixed inset-x-0 top-0 z-40 border-b border-white/[0.08] bg-[#090a0d]/85 backdrop-blur-xl">
         <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8 lg:px-10">
           <div className="flex items-center gap-3">
-            {authed && (
+            {authed && !isGuardianPage && (
               <button
                 type="button"
                 onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -105,7 +107,11 @@ export function NavBar() {
             <Link
               href="/"
               aria-label="Tutela home"
-              className="md:absolute md:top-1/2 md:left-[112px] md:-translate-x-1/2 md:-translate-y-1/2"
+              className={
+                isGuardianPage
+                  ? 'absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'
+                  : 'md:absolute md:top-1/2 md:left-[112px] md:-translate-x-1/2 md:-translate-y-1/2'
+              }
             >
               <Image
                 src="/Tutela_nav.png"
