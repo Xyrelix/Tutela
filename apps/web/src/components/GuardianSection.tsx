@@ -23,7 +23,10 @@ export function GuardianSection() {
   return (
     <section id="guardian" className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:px-10">
       <div className="mx-auto max-w-2xl text-center">
-        <p className="mb-5 text-[11px] tracking-[0.22em] text-[#8b9eff] uppercase">
+        <p className="mb-5 inline-flex items-center gap-2 text-[11px] tracking-[0.22em] text-[#8b9eff] uppercase">
+          <span className="rounded-full bg-[#6dce9a] px-2 py-0.5 text-[10px] font-semibold tracking-[0.12em] text-[#08110d]">
+            New
+          </span>
           Guardian mode · Terminal 3
         </p>
         <h2 className="font-sans text-5xl leading-none tracking-[-0.04em] text-white sm:text-6xl">
