@@ -26,6 +26,14 @@ router.post(
   })
 );
 
+// Guardian mode is free on every plan: a code that opens the bot as /start guardian-<code>.
+router.post(
+  '/telegram/guardian-code',
+  asyncHandler(async (req, res) => {
+    res.json(await generateTelegramLinkCode(req.user!.sub));
+  })
+);
+
 async function loadOwnedApproval(approvalId: string, userId: string) {
   const approval = await prisma.approval.findUnique({
     where: { id: approvalId },
