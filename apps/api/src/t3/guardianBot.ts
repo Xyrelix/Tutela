@@ -167,18 +167,34 @@ async function runFlow(bot: Telegraf, chatId: number, firstName: string, flow: F
   }
 }
 
+const GUARDIAN_INTRO =
+  'Guardian mode sends wallet risk alerts here while keeping the link between your wallets and this chat ' +
+  'sealed inside a Terminal 3 enclave.\n\nOpen your email inbox first, then send your email address here. ' +
+  'Terminal 3 will email you a 6-digit code that expires in about 60 seconds (Tutela never stores your email). ' +
+  '/cancel to stop.';
+
+/**
+ * `/start guardian-<code>` from a dashboard account's Settings page: start the guardian
+ * sign-up for that account, so its wallets get the alerts. Returns the reply to send.
+ */
+export async function beginGuardianFromDashboard(chatId: number, code: string): Promise<string> {
+  if (!isGuardianConfigured()) return 'Guardian mode is not available right now.';
+  const user = await prisma.user.findFirst({
+    where: { telegramLinkCode: code, telegramLinkCodeExpiresAt: { gt: new Date() } },
+  });
+  if (!user) return 'That link is invalid or has expired. Open it again from Settings on the Tutela dashboard.';
+  await prisma.user.update({ where: { id: user.id }, data: { telegramLinkCode: null, telegramLinkCodeExpiresAt: null } });
+  flows.set(chatId, { mode: 'enroll', step: 'email', dashboardUserId: user.id });
+  return `${GUARDIAN_INTRO}\n\nThis turns on guardian mode for your dashboard account and its wallets.`;
+}
+
 export function registerGuardianCommands(bot: Telegraf): void {
   const unavailable = 'Guardian mode is not available right now.';
 
   bot.command('guardian', async (ctx) => {
     if (!isGuardianConfigured()) return void (await ctx.reply(unavailable));
     flows.set(ctx.chat.id, { mode: 'enroll', step: 'email' });
-    await ctx.reply(
-      'Guardian mode sends wallet risk alerts here while keeping the link between your wallets and this chat ' +
-        'sealed inside a Terminal 3 enclave.\n\nOpen your email inbox first, then send your email address here. ' +
-        'Terminal 3 will email you a 6-digit code that expires in about 60 seconds (Tutela never stores your email). ' +
-        '/cancel to stop.'
-    );
+    await ctx.reply(GUARDIAN_INTRO);
   });
 
   bot.command('forget', async (ctx) => {
