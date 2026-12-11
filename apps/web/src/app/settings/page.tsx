@@ -8,7 +8,7 @@ import {
   TelegramLogo,
   Copy,
 } from '@phosphor-icons/react';
-import { getMe, getTelegramLinkCode, Me, TelegramLinkCode } from '@/lib/api-client';
+import { getGuardianLinkCode, getMe, getTelegramLinkCode, Me, TelegramLinkCode } from '@/lib/api-client';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function secondsUntil(iso: string) {
@@ -26,6 +26,9 @@ export default function SettingsPage() {
   const [linkCode, setLinkCode] = useState<TelegramLinkCode | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [generating, setGenerating] = useState(false);
+  // The /start line for guardian mode, shown once the bot was opened, for when Telegram drops it.
+  const [guardianStart, setGuardianStart] = useState<string | null>(null);
+  const [guardianFailed, setGuardianFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [walletCopied, setWalletCopied] = useState(false);
   const pollRef = useRef<number | null>(null);
@@ -74,6 +77,26 @@ export default function SettingsPage() {
       setError('Could not generate a linking code.');
     } finally {
       setGenerating(false);
+    }
+  }
+
+  // Opens the bot with a one-time code, so guardian mode attaches to this account and its wallets.
+  async function openGuardian() {
+    // Opened before the request so the browser treats it as part of the click, not a popup.
+    const tab = window.open('', '_blank');
+    setGuardianFailed(false);
+    try {
+      const { code, botUsername } = await getGuardianLinkCode();
+      const url = `https://t.me/${botUsername ?? 'tutela_alert_bot'}?start=guardian-${code}`;
+      setGuardianStart(`/start guardian-${code}`);
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = url;
+      }
+      else window.location.href = url;
+    } catch {
+      tab?.close();
+      setGuardianFailed(true);
     }
   }
 
@@ -218,15 +241,14 @@ export default function SettingsPage() {
               {!me.telegramGuardian && !(isFreePlan && !me.telegramLinked) && (
                 <p className="mt-6 border-t border-white/[0.07] pt-5 text-xs text-white/45">
                   Want alerts without Tutela storing your chat? Free on every plan:{' '}
-                  <a
-                    href="https://t.me/tutela_alert_bot"
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={openGuardian}
                     className="text-white underline-offset-2 hover:underline"
                   >
                     turn on guardian mode
-                  </a>{' '}
-                  by sending /guardian to the bot.{' '}
+                  </button>{' '}
+                  in the Tutela bot, for this account and its wallets.{' '}
                   <Link href="/guardian" className="text-white/70 underline-offset-2 hover:underline">
                     How it works
                   </Link>
@@ -237,15 +259,14 @@ export default function SettingsPage() {
                 <div className="mt-6 border-t border-white/[0.07] pt-5">
                   <p className="text-xs leading-5 text-white/45">
                     Get Telegram alerts free with{' '}
-                    <a
-                      href="https://t.me/tutela_alert_bot"
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={openGuardian}
                       className="text-white underline-offset-2 hover:underline"
                     >
                       guardian mode
-                    </a>
-                    : send /guardian to the bot, and Tutela never stores your chat.{' '}
+                    </button>
+                    : it opens the Tutela bot for this account, and Tutela never stores your chat.{' '}
                     <Link href="/guardian" className="text-white/70 underline-offset-2 hover:underline">
                       How it works
                     </Link>
@@ -256,6 +277,29 @@ export default function SettingsPage() {
                     to link Telegram to this account directly.
                   </p>
                 </div>
+              )}
+
+              {!me.telegramGuardian && (guardianStart || guardianFailed) && (
+                <p className="mt-3 text-xs text-white/45">
+                  {guardianFailed ? (
+                    'Could not open guardian mode. Please try again.'
+                  ) : (
+                    <>
+                      Bot didn&apos;t open, or no sign-up message?{' '}
+                      <a
+                        href="https://web.telegram.org/k/#@tutela_alert_bot"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-white underline-offset-2 hover:underline"
+                      >
+                        Open it in Telegram Web
+                      </a>{' '}
+                      and send{' '}
+                      <code className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[11px]">{guardianStart}</code>{' '}
+                      within 10 minutes.
+                    </>
+                  )}
+                </p>
               )}
 
               {!me.telegramLinked && !isFreePlan && (
