@@ -211,8 +211,6 @@ export default function WalletsPage() {
                 <option value="base">Base</option>
                 <option value="sepolia">Sepolia</option>
                 <option value="base-sepolia">Base Sepolia</option>
-                <option value="robinhood-testnet">Robinhood Testnet</option>
-                <option value="arc-testnet">Arc Testnet</option>
                 <option value="arc-mainnet">Arc</option>
               </select>
             </div>
