@@ -167,6 +167,9 @@ async function runFlow(bot: Telegraf, chatId: number, firstName: string, flow: F
   }
 }
 
+// The web page that sends a Sepolia test approval, so a new user can see an alert right away.
+const TRY_URL = `${process.env.WEB_URL ?? 'https://tutela-guard.vercel.app'}/guardian/try`;
+
 // Chats that sent a bare /watch and owe us an address next.
 // ponytail: in-memory like `flows`; a deploy in between just means sending /watch again.
 const awaitingAddress = new Set<number>();
@@ -184,7 +187,10 @@ async function addWatch(user: { id: string; plan: string }, address: string, cha
   await prisma.wallet.create({ data: { address, chain, userId: user.id } });
   // Alchemy only delivers events for owners in its filter.
   syncWatchedOwnersInBackground();
-  return `Watching ${address} on ${chain}. Risky approvals will be reported here.`;
+  const watching = `Watching ${address} on ${chain}. Risky approvals will be reported here.`;
+  return chain === 'sepolia'
+    ? `${watching}\n\nWant to see an alert now? Send a free test approval: ${TRY_URL}`
+    : watching;
 }
 
 const chainButtons = (address: string) =>
