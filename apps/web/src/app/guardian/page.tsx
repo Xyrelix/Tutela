@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { GuardianCharts, type ChainRow, type DailyRow, type GrowthRow } from '@/components/GuardianCharts';
 
 export const metadata = {
@@ -74,6 +75,13 @@ export default async function GuardianPage() {
               Open it in Telegram Web
             </a>
             .
+          </p>
+          <p className="mt-2 text-xs text-white/45">
+            Already watching a wallet?{' '}
+            <Link href="/guardian/try" className="text-white underline-offset-2 hover:underline">
+              Send a test approval on Sepolia
+            </Link>{' '}
+            and see the alert arrive.
           </p>
         </div>
 
