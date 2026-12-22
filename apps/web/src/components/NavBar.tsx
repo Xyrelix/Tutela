@@ -71,7 +71,7 @@ export function NavBar() {
 
   const isAuthPage = pathname === '/login' || pathname === '/register';
   // A public page: no sidebar there, and the logo sits in the middle of the bar.
-  const isGuardianPage = pathname === '/guardian';
+  const isGuardianPage = pathname.startsWith('/guardian');
 
   if (isAuthPage) {
     return (
@@ -166,7 +166,7 @@ export function Sidebar() {
   }
 
   const isPublicOnlyPage =
-    pathname === '/login' || pathname === '/register' || pathname === '/terms' || pathname === '/privacy' || pathname === '/guardian';
+    pathname === '/login' || pathname === '/register' || pathname === '/terms' || pathname === '/privacy' || pathname.startsWith('/guardian');
   if (pathname === '/' || isPublicOnlyPage || !authed) {
     return null;
   }
