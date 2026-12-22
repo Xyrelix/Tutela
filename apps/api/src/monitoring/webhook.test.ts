@@ -92,13 +92,15 @@ describe('POST /alchemy', () => {
 
   it('rejects an unsupported chain even when the signature is valid', async () => {
     expect((await post('/alchemy?chain=polygon', 'key-sepolia')).status).toBe(400);
+    // Testnets whose webhooks were removed are no longer accepted either.
+    expect((await post('/alchemy?chain=arc-testnet', 'key-sepolia')).status).toBe(400);
   });
 
   it('accepts any configured key and matches wallets on the chain from the URL', async () => {
-    expect((await post('/alchemy?chain=arc-testnet', 'key-arc')).status).toBe(200);
+    expect((await post('/alchemy?chain=arc-mainnet', 'key-arc')).status).toBe(200);
     await flushQueue();
     expect(db.wallet.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ chain: 'arc-testnet' }) })
+      expect.objectContaining({ where: expect.objectContaining({ chain: 'arc-mainnet' }) })
     );
   });
 

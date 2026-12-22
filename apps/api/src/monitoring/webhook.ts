@@ -66,15 +66,9 @@ function verifySignature(req: Request): boolean {
 // Each Alchemy webhook covers one network. The network is set on the webhook URL
 // as ?chain=<name>, so events can be matched to the right wallet record.
 // Without it, events are treated as Sepolia (the original webhook).
-export const SUPPORTED_CHAINS = [
-  'ethereum',
-  'base',
-  'sepolia',
-  'base-sepolia',
-  'robinhood-testnet',
-  'arc-testnet',
-  'arc-mainnet',
-];
+// Only chains with a live Alchemy webhook: a wallet on any other chain would never get an alert.
+// (Robinhood and Arc testnets were dropped on Dec 5 2026 to fit the free plan's 5 webhooks.)
+export const SUPPORTED_CHAINS = ['ethereum', 'base', 'sepolia', 'base-sepolia', 'arc-mainnet'];
 
 router.post(
   '/alchemy',
