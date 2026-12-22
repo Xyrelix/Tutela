@@ -2,7 +2,7 @@
 // proves an email with a Terminal 3 code, their chat id is sealed in the enclave,
 // and Tutela keeps only a keyed hash of it (to recognise the chat) plus their DID.
 import { createHmac } from 'crypto';
-import type { Telegraf } from 'telegraf';
+import { Markup, type Telegraf } from 'telegraf';
 import { prisma } from '../db/client';
 import { getWalletLimit } from '../lib/plans';
 import { SUPPORTED_CHAINS } from '../monitoring/webhook';
@@ -167,6 +167,32 @@ async function runFlow(bot: Telegraf, chatId: number, firstName: string, flow: F
   }
 }
 
+// Chats that sent a bare /watch and owe us an address next.
+// ponytail: in-memory like `flows`; a deploy in between just means sending /watch again.
+const awaitingAddress = new Set<number>();
+
+/** Add a wallet to a guardian user's watch list; returns the reply to send. */
+async function addWatch(user: { id: string; plan: string }, address: string, chain: string): Promise<string> {
+  const wallets = await prisma.wallet.findMany({ where: { userId: user.id } });
+  if (wallets.some((w) => w.address.toLowerCase() === address && w.chain === chain)) {
+    return 'Already watching that wallet.';
+  }
+  const limit = getWalletLimit(user.plan);
+  if (limit !== null && wallets.length >= limit) {
+    return `You can watch up to ${limit} wallets. Remove one with /unwatch.`;
+  }
+  await prisma.wallet.create({ data: { address, chain, userId: user.id } });
+  // Alchemy only delivers events for owners in its filter.
+  syncWatchedOwnersInBackground();
+  return `Watching ${address} on ${chain}. Risky approvals will be reported here.`;
+}
+
+const chainButtons = (address: string) =>
+  Markup.inlineKeyboard(
+    SUPPORTED_CHAINS.map((chain) => Markup.button.callback(chain, `w:${chain}:${address}`)),
+    { columns: 2 }
+  );
+
 const GUARDIAN_INTRO =
   'Guardian mode sends wallet risk alerts here while keeping the link between your wallets and this chat ' +
   'sealed inside a Terminal 3 enclave.\n\nOpen your email inbox first, then send your email address here. ' +
@@ -206,39 +232,69 @@ export function registerGuardianCommands(bot: Telegraf): void {
 
   bot.command('cancel', async (ctx) => {
     flows.delete(ctx.chat.id);
+    awaitingAddress.delete(ctx.chat.id);
     await ctx.reply('Cancelled.');
   });
 
   bot.command('watch', async (ctx) => {
     const user = await guardianUser(ctx.chat.id);
     if (!user) return void (await ctx.reply('Turn on guardian mode first: /guardian'));
+    // Bare /watch (as sent from the command menu): ask for the address, then the chain.
+    if (ctx.message.text.trim().split(/\s+/).length === 1) {
+      awaitingAddress.add(ctx.chat.id);
+      return void (await ctx.reply(
+        'Send the wallet address to watch. /cancel to stop.',
+        Markup.forceReply().placeholder('0x… wallet address')
+      ));
+    }
     const parsed = parseWatch(ctx.message.text);
     if (typeof parsed === 'string') return void (await ctx.reply(parsed));
+    await ctx.reply(await addWatch(user, parsed.address, parsed.chain));
+  });
 
-    const wallets = await prisma.wallet.findMany({ where: { userId: user.id } });
-    if (wallets.some((w) => w.address.toLowerCase() === parsed.address && w.chain === parsed.chain)) {
-      return void (await ctx.reply('Already watching that wallet.'));
-    }
-    const limit = getWalletLimit(user.plan);
-    if (limit !== null && wallets.length >= limit) {
-      return void (await ctx.reply(`You can watch up to ${limit} wallets. Remove one with /unwatch <address>.`));
-    }
-    await prisma.wallet.create({ data: { ...parsed, userId: user.id } });
-    // Alchemy only delivers events for owners in its filter.
-    syncWatchedOwnersInBackground();
-    await ctx.reply(`Watching ${parsed.address} on ${parsed.chain}. Risky approvals will be reported here.`);
+  // A chain button under "Which chain is it on?": w:<chain>:<address>.
+  bot.action(/^w:([a-z-]+):(0x[0-9a-f]{40})$/, async (ctx) => {
+    const [, chain, address] = ctx.match;
+    await ctx.answerCbQuery();
+    const user = await guardianUser(ctx.chat!.id);
+    if (!user) return void (await ctx.reply('Turn on guardian mode first: /guardian'));
+    if (!SUPPORTED_CHAINS.includes(chain)) return void (await ctx.reply(`Unsupported chain "${chain}".`));
+    await ctx.editMessageText(await addWatch(user, address, chain));
   });
 
   bot.command('unwatch', async (ctx) => {
     const user = await guardianUser(ctx.chat.id);
     if (!user) return void (await ctx.reply('Guardian mode is not on for this chat.'));
     const address = ctx.message.text.trim().split(/\s+/)[1]?.toLowerCase();
-    if (!address) return void (await ctx.reply('Usage: /unwatch <wallet address>'));
+    if (!address) {
+      // Bare /unwatch: one button per watched wallet.
+      const wallets = await prisma.wallet.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'asc' } });
+      if (!wallets.length) return void (await ctx.reply('You are not watching any wallets. Add one: /watch'));
+      return void (await ctx.reply(
+        'Which wallet should I stop watching?',
+        Markup.inlineKeyboard(
+          wallets.map((w) => [Markup.button.callback(`${w.address.slice(0, 6)}…${w.address.slice(-4)} (${w.chain})`, `u:${w.id}`)])
+        )
+      ));
+    }
     const { count } = await prisma.wallet.deleteMany({
       where: { userId: user.id, address: { equals: address, mode: 'insensitive' } },
     });
     if (count) syncWatchedOwnersInBackground();
     await ctx.reply(count ? `Stopped watching ${address}.` : 'You are not watching that wallet.');
+  });
+
+  // A wallet button under "Which wallet should I stop watching?": u:<walletId>.
+  bot.action(/^u:(\w+)$/, async (ctx) => {
+    await ctx.answerCbQuery();
+    const user = await guardianUser(ctx.chat!.id);
+    if (!user) return void (await ctx.reply('Guardian mode is not on for this chat.'));
+    // Scoped to this user, so a forged button can't remove someone else's wallet.
+    const wallet = await prisma.wallet.findFirst({ where: { id: ctx.match[1], userId: user.id } });
+    if (!wallet) return void (await ctx.editMessageText('That wallet is no longer on your list.'));
+    await prisma.wallet.delete({ where: { id: wallet.id } });
+    syncWatchedOwnersInBackground();
+    await ctx.editMessageText(`Stopped watching ${wallet.address} (${wallet.chain}).`);
   });
 
   bot.command('wallets', async (ctx) => {
@@ -254,9 +310,23 @@ export function registerGuardianCommands(bot: Telegraf): void {
 
   // Replies during a sign-up: the email, then the code. Everything else passes through.
   bot.on('text', async (ctx, next) => {
+    const text = ctx.message.text.trim();
+    if (awaitingAddress.has(ctx.chat.id) && !text.startsWith('/')) {
+      // The reply to a bare /watch: an address, optionally followed by a chain.
+      const parsed = parseWatch(`/watch ${text}`);
+      if (typeof parsed === 'string') {
+        const reason = parsed.startsWith('Unsupported') ? parsed : 'That is not a wallet address (0x followed by 40 characters).';
+        return void (await ctx.reply(`${reason} Try again, or /cancel.`));
+      }
+      awaitingAddress.delete(ctx.chat.id);
+      const user = await guardianUser(ctx.chat.id);
+      if (!user) return void (await ctx.reply('Turn on guardian mode first: /guardian'));
+      if (/\s/.test(text)) return void (await ctx.reply(await addWatch(user, parsed.address, parsed.chain)));
+      return void (await ctx.reply('Which chain is it on?', chainButtons(parsed.address)));
+    }
+
     const flow = flows.get(ctx.chat.id);
     if (!flow) return next();
-    const text = ctx.message.text.trim();
 
     if (flow.step === 'email') {
       if (!EMAIL_RE.test(text)) return void (await ctx.reply('That does not look like an email address. Try again, or /cancel.'));
@@ -274,7 +344,7 @@ export function registerGuardianCommands(bot: Telegraf): void {
   bot.telegram
     .setMyCommands([
       { command: 'guardian', description: 'Private wallet alerts, sealed in a T3 enclave' },
-      { command: 'watch', description: 'Watch a wallet: /watch <address> [chain]' },
+      { command: 'watch', description: 'Watch a wallet' },
       { command: 'wallets', description: 'List watched wallets' },
       { command: 'unwatch', description: 'Stop watching a wallet' },
       { command: 'forget', description: 'Turn off guardian mode and delete your sealed data' },
