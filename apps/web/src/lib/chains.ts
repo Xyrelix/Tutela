@@ -44,7 +44,16 @@ export const CHAIN_META: Record<string, ChainMeta> = {
     color: '#8b9eff',
     mark: 'Ξ',
     explorer: 'https://sepolia.etherscan.io',
-    network: { chainId: 11155111 },
+    // Phone wallets often hide testnets, so give them what they need to add Sepolia.
+    network: {
+      chainId: 11155111,
+      add: {
+        chainName: 'Sepolia',
+        nativeCurrency: { name: 'Sepolia Ether', symbol: 'ETH', decimals: 18 },
+        rpcUrls: ['https://ethereum-sepolia-rpc.publicnode.com'],
+        blockExplorerUrls: ['https://sepolia.etherscan.io'],
+      },
+    },
   },
   'base-sepolia': {
     label: 'Base Sepolia',
@@ -119,7 +128,9 @@ export async function switchWalletToChain(chain: string): Promise<void> {
   try {
     await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
   } catch (err) {
-    if ((err as { code?: number }).code !== 4902 || !network.add) throw err;
+    // Mobile wallets don't all answer an unknown chain with 4902 (some send -32603 or wrap it),
+    // so try adding it on anything except the user saying no.
+    if ((err as { code?: number }).code === 4001 || !network.add) throw err;
     await window.ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId, ...network.add }] });
   }
 }
