@@ -137,6 +137,19 @@ export async function processLogs(logs: AlchemyGraphqlLog[], chain: string): Pro
       const tokenAddress = log.account.address;
       const amount = BigInt(log.data ?? '0x0').toString();
 
+      // A zero approval is a revoke, from Tutela or anywhere else: close the matching open approvals.
+      if (amount === '0') {
+        await prisma.approval.updateMany({
+          where: {
+            walletId: wallet.id,
+            status: 'active',
+            spender: { equals: spender, mode: 'insensitive' },
+            tokenAddress: { equals: tokenAddress, mode: 'insensitive' },
+          },
+          data: { status: 'revoked', revokeTxHash: log.transaction.hash },
+        });
+      }
+
       const ruleResult = evaluateApproval({ spender, tokenAddress, amount });
 
       let verdict: Verdict = ruleResult.verdict;

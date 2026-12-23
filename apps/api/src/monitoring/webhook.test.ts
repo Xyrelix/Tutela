@@ -12,7 +12,7 @@ jest.mock('../db/client', () => ({
   prisma: {
     wallet: { findMany: jest.fn() },
     scan: { create: jest.fn() },
-    approval: { create: jest.fn() },
+    approval: { create: jest.fn(), updateMany: jest.fn() },
     alert: { create: jest.fn() },
   },
 }));
@@ -23,7 +23,7 @@ jest.mock('../actions/alerts', () => ({ dispatchAlert: jest.fn() }));
 const db = prisma as unknown as {
   wallet: { findMany: jest.Mock };
   scan: { create: jest.Mock };
-  approval: { create: jest.Mock };
+  approval: { create: jest.Mock; updateMany: jest.Mock };
   alert: { create: jest.Mock };
 };
 
@@ -198,6 +198,23 @@ describe('processLogs', () => {
     });
     expect(db.alert.create).toHaveBeenCalledWith({ data: expect.objectContaining({ type: 'risky_approval' }) });
     expect(dispatchAlert).toHaveBeenCalledWith('alert1');
+  });
+
+  it('marks open approvals revoked when a zero approval arrives, without alerting', async () => {
+    db.wallet.findMany.mockResolvedValue([monitoredWallet('free')]);
+    await processLogs([approvalLog(WALLET, '0x0')], 'sepolia');
+
+    expect(db.approval.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ walletId: 'wallet1', status: 'active' }),
+      data: { status: 'revoked', revokeTxHash: '0xabc' },
+    });
+    expect(db.alert.create).not.toHaveBeenCalled();
+  });
+
+  it('leaves approvals alone for non-zero approvals', async () => {
+    db.wallet.findMany.mockResolvedValue([monitoredWallet('free')]);
+    await processLogs([approvalLog(WALLET, UNLIMITED)], 'sepolia');
+    expect(db.approval.updateMany).not.toHaveBeenCalled();
   });
 
   it('asks the AI with spender facts for guardian users on any plan and uses its verdict', async () => {
