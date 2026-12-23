@@ -55,6 +55,13 @@ describe('alertActions', () => {
     ]);
   });
 
+  it('shows the revoke instead of the revoke button once the approval is revoked', async () => {
+    db.approval.findFirst.mockResolvedValue({ tokenAddress: TOKEN, status: 'revoked', revokeTxHash: '0xrev' });
+    db.scan.findFirst.mockResolvedValue(null);
+    const buttons = (await alertActions(alert({}))).reply_markup.inline_keyboard.flat();
+    expect(buttons).toEqual([expect.objectContaining({ url: 'https://sepolia.etherscan.io/tx/0xrev' })]);
+  });
+
   it('leaves out unwatch for classic users', async () => {
     db.approval.findFirst.mockResolvedValue({ tokenAddress: TOKEN });
     db.scan.findFirst.mockResolvedValue(null);

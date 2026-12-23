@@ -55,7 +55,9 @@ export async function alertActions(alert: ActionableAlert) {
     : [null, null];
 
   const rows = [];
-  if (approval && spender) {
+  if (approval?.status === 'revoked' && approval.revokeTxHash && EXPLORERS[chain]) {
+    rows.push([Markup.button.url('✅ Already revoked: view the revoke', `${EXPLORERS[chain]}/tx/${approval.revokeTxHash}`)]);
+  } else if (approval && spender) {
     const query = new URLSearchParams({ chain, token: approval.tokenAddress, spender });
     rows.push([Markup.button.url('🔓 Revoke this approval', `${WEB_URL}/revoke?${query}`)]);
   }
