@@ -46,16 +46,25 @@ export default function TryGuardianPage() {
     setNotice(null);
     setStep(unlimited ? 'sending' : 'revoking');
     try {
-      await switchWalletToChain('sepolia');
-      const chainId = (await window.ethereum.request({ method: 'eth_chainId' })) as string;
-      if (chainId.toLowerCase() !== SEPOLIA_CHAIN_ID) {
+      const onSepolia = async () =>
+        ((await window.ethereum!.request({ method: 'eth_chainId' })) as string).toLowerCase() === SEPOLIA_CHAIN_ID;
+      // Some phone wallets never answer a switch request, so only ask when needed and stop
+      // waiting after 20s. ponytail: fixed timeout, tune if a wallet needs longer.
+      if (!(await onSepolia())) {
+        await Promise.race([
+          switchWalletToChain('sepolia'),
+          new Promise((resolve) => setTimeout(resolve, 20_000)),
+        ]);
+      }
+      if (!(await onSepolia())) {
         setNotice('Switch your wallet to the Sepolia test network, then try again.');
         setStep(unlimited ? 'idle' : 'sent');
         return;
       }
       const hash = (await window.ethereum.request({
         method: 'eth_sendTransaction',
-        params: [{ from: account, to: SEPOLIA_USDC, data: approveData(unlimited), value: '0x0' }],
+        // Fixed gas (approve uses ~46k) so wallets that stall on gas estimation still prompt.
+        params: [{ from: account, to: SEPOLIA_USDC, data: approveData(unlimited), value: '0x0', gas: '0x186a0' }],
       })) as string;
       setTxHash(hash);
       setStep(unlimited ? 'sent' : 'revoked');
