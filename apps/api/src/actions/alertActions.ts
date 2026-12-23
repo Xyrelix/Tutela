@@ -42,14 +42,22 @@ export function guardianAlertText(alertId: string): string {
   );
 }
 
+// ponytail: the alert doesn't store its token or tx, so take the latest approval and scan
+// for this wallet and spender; add tokenAddress/txHash to Alert if that ever picks the wrong one.
+export function latestApproval(alert: ActionableAlert) {
+  if (!alert.spender) return Promise.resolve(null);
+  return prisma.approval.findFirst({
+    where: { walletId: alert.walletId, spender: alert.spender },
+    orderBy: { detectedAt: 'desc' },
+  });
+}
+
 export async function alertActions(alert: ActionableAlert) {
   const { chain } = alert.wallet;
   const spender = alert.spender ?? undefined;
-  // ponytail: the alert doesn't store its token or tx, so take the latest approval and scan
-  // for this wallet and spender; add tokenAddress/txHash to Alert if that ever picks the wrong one.
   const [approval, scan] = spender
     ? await Promise.all([
-        prisma.approval.findFirst({ where: { walletId: alert.walletId, spender }, orderBy: { detectedAt: 'desc' } }),
+        latestApproval(alert),
         prisma.scan.findFirst({ where: { walletId: alert.walletId, spender }, orderBy: { createdAt: 'desc' } }),
       ])
     : [null, null];
@@ -60,6 +68,8 @@ export async function alertActions(alert: ActionableAlert) {
   } else if (approval && spender) {
     const query = new URLSearchParams({ chain, token: approval.tokenAddress, spender });
     rows.push([Markup.button.url('🔓 Revoke this approval', `${WEB_URL}/revoke?${query}`)]);
+    // After revoking on /revoke, this re-sends the alert with the revoke in place of this button.
+    rows.push([Markup.button.callback('🔄 Check status', `s:${alert.id}`)]);
   }
   if (scan?.txHash && EXPLORERS[chain]) {
     rows.push([Markup.button.url('🔍 View the transaction', `${EXPLORERS[chain]}/tx/${scan.txHash}`)]);

@@ -50,6 +50,7 @@ describe('alertActions', () => {
     const buttons = (await alertActions(alert({ t3Did: 'did:a' }))).reply_markup.inline_keyboard.flat();
     expect(buttons).toEqual([
       expect.objectContaining({ url: expect.stringMatching(new RegExp(`/revoke\\?chain=sepolia&token=${TOKEN}&spender=${SPENDER}$`)) }),
+      expect.objectContaining({ callback_data: 's:a1' }),
       expect.objectContaining({ url: 'https://sepolia.etherscan.io/tx/0xtx' }),
       expect.objectContaining({ callback_data: 'u:w1' }),
     ]);
@@ -66,6 +67,6 @@ describe('alertActions', () => {
     db.approval.findFirst.mockResolvedValue({ tokenAddress: TOKEN });
     db.scan.findFirst.mockResolvedValue(null);
     const buttons = (await alertActions(alert({}))).reply_markup.inline_keyboard.flat();
-    expect(buttons).toHaveLength(1);
+    expect(buttons.map((b) => b.text)).toEqual(['🔓 Revoke this approval', '🔄 Check status']);
   });
 });

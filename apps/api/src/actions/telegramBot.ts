@@ -2,7 +2,7 @@ import { Telegraf } from 'telegraf';
 import { randomInt } from 'crypto';
 import { prisma } from '../db/client';
 import { beginGuardianFromDashboard } from '../t3/guardianBot';
-import { alertActions, alertText, findAlertForChat } from './alertActions';
+import { alertActions, alertText, findAlertForChat, latestApproval } from './alertActions';
 
 export const telegramBot = process.env.TELEGRAM_BOT_TOKEN
   ? new Telegraf(process.env.TELEGRAM_BOT_TOKEN)
@@ -73,6 +73,17 @@ export function startTelegramBot(): void {
     });
 
     await ctx.reply('Your Telegram is linked to Tutela. You will receive risk alerts here.');
+  });
+
+  // "Check status" under an alert: s:<alertId>. Revoked → a fresh alert with the revoke link.
+  telegramBot.action(/^s:(\w+)$/, async (ctx) => {
+    const alert = await findAlertForChat(ctx.match[1], ctx.chat!.id);
+    if (!alert) return void (await ctx.answerCbQuery('That alert is not available in this chat.'));
+    if ((await latestApproval(alert))?.status !== 'revoked') {
+      return void (await ctx.answerCbQuery('Not revoked yet. It shows up about a minute after the revoke confirms.', { show_alert: true }));
+    }
+    await ctx.answerCbQuery();
+    await ctx.reply(`${alertText(alert)}\n\n✅ This approval has been revoked.`, await alertActions(alert));
   });
 
   // A failing /start handler must not take the API down with it.
