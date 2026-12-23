@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { switchWalletToChain } from '@/lib/chains';
 
@@ -12,6 +12,24 @@ const SEPOLIA_USDC = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238';
 const TEST_SPENDER = '0x55d87b443f4558505f2ae641d795ada32a1321cc';
 const EXPLORER = 'https://sepolia.etherscan.io';
 const FAUCET = 'https://cloud.google.com/application/web3/faucet/ethereum/sepolia';
+// Read straight from Sepolia, not the wallet, so it works whichever network the wallet is on.
+const SEPOLIA_RPC = 'https://ethereum-sepolia-rpc.publicnode.com';
+
+/** The test spender's allowance from `owner`, or null if the RPC didn't answer. */
+async function testAllowance(owner: string): Promise<bigint | null> {
+  try {
+    const data = `0xdd62ed3e${owner.slice(2).toLowerCase().padStart(64, '0')}${TEST_SPENDER.slice(2).padStart(64, '0')}`;
+    const res = await fetch(SEPOLIA_RPC, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: SEPOLIA_USDC, data }, 'latest'] }),
+    });
+    const { result } = (await res.json()) as { result?: string };
+    return result && result !== '0x' ? BigInt(result) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** approve(TEST_SPENDER, amount) calldata: unlimited for the test, zero to revoke. */
 function approveData(unlimited: boolean): string {
@@ -26,6 +44,25 @@ export default function TryGuardianPage() {
   const [step, setStep] = useState<Step>('idle');
   const [txHash, setTxHash] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [revokedElsewhere, setRevokedElsewhere] = useState(false);
+
+  // While the test approval is out, watch for it being revoked from Telegram (or anywhere).
+  // Zero only counts once it has been seen non-zero: right after sending, the approve
+  // isn't mined yet and the allowance still reads zero.
+  useEffect(() => {
+    if (step !== 'sent' || !account) return;
+    let seenApproved = false;
+    const timer = setInterval(async () => {
+      const allowance = await testAllowance(account);
+      if (allowance === null) return;
+      if (allowance > BigInt(0)) seenApproved = true;
+      else if (seenApproved) {
+        setRevokedElsewhere(true);
+        setStep('revoked');
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [step, account]);
 
   async function connect() {
     setNotice(null);
@@ -44,6 +81,7 @@ export default function TryGuardianPage() {
   async function send(unlimited: boolean) {
     if (!account || !window.ethereum) return;
     setNotice(null);
+    setRevokedElsewhere(false);
     setStep(unlimited ? 'sending' : 'revoking');
     try {
       const onSepolia = async () =>
@@ -172,7 +210,9 @@ export default function TryGuardianPage() {
               </p>
             )}
             {step === 'revoked' && (
-              <p className="mt-4 text-xs leading-5 text-[#6dce9a]">Revoke sent. You&apos;re all cleaned up.</p>
+              <p className="mt-4 text-xs leading-5 text-[#6dce9a]">
+                {revokedElsewhere ? 'Revoked from Telegram. You’re all cleaned up.' : 'Revoke sent. You’re all cleaned up.'}
+              </p>
             )}
             {txHash && (
               <a
