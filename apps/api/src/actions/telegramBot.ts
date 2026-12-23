@@ -2,6 +2,7 @@ import { Telegraf } from 'telegraf';
 import { randomInt } from 'crypto';
 import { prisma } from '../db/client';
 import { beginGuardianFromDashboard } from '../t3/guardianBot';
+import { alertActions, alertText, findAlertForChat } from './alertActions';
 
 export const telegramBot = process.env.TELEGRAM_BOT_TOKEN
   ? new Telegraf(process.env.TELEGRAM_BOT_TOKEN)
@@ -39,6 +40,13 @@ export function startTelegramBot(): void {
         'Welcome to Tutela. Send /guardian to get private wallet risk alerts here, sealed in a ' +
           'Terminal 3 enclave. Already have a dashboard account? Send /start followed by its linking code.'
       );
+      return;
+    }
+    // "What you can do" link from an alert: a-<alertId>.
+    if (code.startsWith('a-')) {
+      const alert = await findAlertForChat(code.slice(2), ctx.chat.id);
+      if (!alert) return void (await ctx.reply('That alert is not available in this chat.'));
+      await ctx.reply(`${alertText(alert)}\n\nWhat would you like to do?`, await alertActions(alert));
       return;
     }
     if (code.startsWith('guardian-')) {
