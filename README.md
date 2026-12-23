@@ -29,7 +29,7 @@ Tutela has no passwords, no email addresses, and no accounts to leak. You connec
 | Backend | Node.js + Express + TypeScript | REST API, no framework magic |
 | ORM / DB | Prisma + PostgreSQL | `User`, `Wallet`, `Scan`, `Approval`, `Alert` |
 | Chain data | Alchemy Custom Webhooks (GraphQL) | Signature-verified (HMAC-SHA256) `Approval` event delivery |
-| Decision engine | Deterministic rules + Gemini (free-tier API) | Rules catch known drainers/unlimited approvals instantly; the LLM only runs on genuinely ambiguous cases, gated to paid plans |
+| Decision engine | Deterministic rules + Gemini (free-tier API) | Rules catch known drainers/unlimited approvals instantly; the LLM only runs on genuinely ambiguous cases, for guardian-mode users (any plan) for now |
 | Alerts | Telegraf (Telegram bot) | One-time link code flow from Settings, gated to paid plans |
 | Auth | Wallet signature (SIWE-style challenge) + JWT + permission-based RBAC | No passwords, no email, no bcrypt |
 | Frontend | Next.js (App Router) + TypeScript + Tailwind v4 | Dashboard, wallets, risk feed, approvals, alerts, settings |
@@ -62,7 +62,7 @@ Tutela has no passwords, no email addresses, and no accounts to leak. You connec
 │                      Decision Engine                        │
 │   1. Rules layer: unlimited-approval detection, known-       │
 │      drainer/spender checks                                  │
-│   2. LLM reasoning layer (paid plans): ambiguous cases        │
+│   2. LLM reasoning layer (guardian mode): ambiguous cases     │
 │      the rules layer can't resolve on its own                │
 │   → risk score + verdict, persisted to Scan                  │
 └───────────────────────────┬───────────────────────────────┘
@@ -145,15 +145,18 @@ model Alert {
 
 ## Plans
 
-| Plan | Wallets | LLM reasoning on ambiguous cases | Telegram alerts |
-|---|---|---|---|
-| Scout (Free) | 3 | — | — |
-| Sentinel | 25 | ✅ | ✅ |
-| Command | Unlimited | ✅ | ✅ |
+| Plan | Wallets | Telegram alerts |
+|---|---|---|
+| Scout (Free) | 3 | — |
+| Sentinel | 25 | ✅ |
+| Command | Unlimited | ✅ |
 
-All three gates are enforced server-side, not just hidden in the UI — `getWalletLimit()` in
-`lib/plans.ts` caps Scout at 3 and Sentinel at 25, and `isPro()` gates LLM reasoning and Telegram
+The gates are enforced server-side, not just hidden in the UI — `getWalletLimit()` in
+`lib/plans.ts` caps Scout at 3 and Sentinel at 25, and `isPro()` gates the classic Telegram
 alerts to Sentinel/Command.
+
+**Guardian mode** (Terminal 3) is free on every plan while in beta: enclave-sent Telegram alerts,
+plus the LLM explanation on ambiguous approvals, which is a guardian-only perk for now.
 
 ---
 
