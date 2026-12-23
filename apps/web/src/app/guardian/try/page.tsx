@@ -15,20 +15,40 @@ const FAUCET = 'https://cloud.google.com/application/web3/faucet/ethereum/sepoli
 // Read straight from Sepolia, not the wallet, so it works whichever network the wallet is on.
 const SEPOLIA_RPC = 'https://ethereum-sepolia-rpc.publicnode.com';
 
-/** The test spender's allowance from `owner`, or null if the RPC didn't answer. */
-async function testAllowance(owner: string): Promise<bigint | null> {
+const APPROVAL_TOPIC = '0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925';
+
+async function sepolia<T>(method: string, params: unknown[]): Promise<T | null> {
   try {
-    const data = `0xdd62ed3e${owner.slice(2).toLowerCase().padStart(64, '0')}${TEST_SPENDER.slice(2).padStart(64, '0')}`;
     const res = await fetch(SEPOLIA_RPC, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: SEPOLIA_USDC, data }, 'latest'] }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     });
-    const { result } = (await res.json()) as { result?: string };
-    return result && result !== '0x' ? BigInt(result) : null;
+    return ((await res.json()) as { result?: T }).result ?? null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether the test approval `approveTx` from `owner` has been revoked since: a zero
+ * Approval to the test spender at or after the block the approve was mined in. Works
+ * from any point in time, so a phone that paused the page while you were in Telegram
+ * still sees it when you come back.
+ */
+async function revokedSince(approveTx: string, owner: string): Promise<boolean> {
+  const receipt = await sepolia<{ blockNumber: string }>('eth_getTransactionReceipt', [approveTx]);
+  if (!receipt) return false;
+  const topic = (address: string) => `0x${address.slice(2).toLowerCase().padStart(64, '0')}`;
+  const logs = await sepolia<{ data: string; transactionHash: string }[]>('eth_getLogs', [
+    {
+      fromBlock: receipt.blockNumber,
+      toBlock: 'latest',
+      address: SEPOLIA_USDC,
+      topics: [APPROVAL_TOPIC, topic(owner), topic(TEST_SPENDER)],
+    },
+  ]);
+  return (logs ?? []).some((log) => log.transactionHash !== approveTx && /^0x0*$/.test(log.data));
 }
 
 /** approve(TEST_SPENDER, amount) calldata: unlimited for the test, zero to revoke. */
@@ -46,23 +66,26 @@ export default function TryGuardianPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [revokedElsewhere, setRevokedElsewhere] = useState(false);
 
-  // While the test approval is out, watch for it being revoked from Telegram (or anywhere).
-  // Zero only counts once it has been seen non-zero: right after sending, the approve
-  // isn't mined yet and the allowance still reads zero.
+  // While the test approval is out, watch for it being revoked from Telegram (or anywhere):
+  // every 5s, and straight away when you come back to the tab.
   useEffect(() => {
-    if (step !== 'sent' || !account) return;
-    let seenApproved = false;
-    const timer = setInterval(async () => {
-      const allowance = await testAllowance(account);
-      if (allowance === null) return;
-      if (allowance > BigInt(0)) seenApproved = true;
-      else if (seenApproved) {
+    if (step !== 'sent' || !account || !txHash) return;
+    const check = async () => {
+      if (await revokedSince(txHash, account)) {
         setRevokedElsewhere(true);
         setStep('revoked');
       }
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [step, account]);
+    };
+    const onVisible = () => document.visibilityState === 'visible' && void check();
+    const timer = setInterval(check, 5000);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [step, account, txHash]);
 
   async function connect() {
     setNotice(null);
