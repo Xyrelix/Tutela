@@ -60,11 +60,13 @@ export default function TryGuardianPage() {
       setTxHash(hash);
       setStep(unlimited ? 'sent' : 'revoked');
     } catch (err) {
-      const message = (err as { message?: string }).message ?? '';
+      const { message = '', code } = err as { message?: string; code?: number };
       setNotice(
         /insufficient funds/i.test(message)
-          ? 'This wallet has no Sepolia ETH for gas. Get some free from the faucet below, then try again.'
-          : 'The transaction was not sent.'
+          ? 'This wallet has no Sepolia ETH for gas. Get some free from the faucet above, then try again.'
+          : code === 4001
+            ? 'You cancelled it in your wallet.'
+            : `The transaction was not sent. Your wallet said: ${message || 'no reason given'}`
       );
       setStep(unlimited ? 'idle' : 'sent');
     }
