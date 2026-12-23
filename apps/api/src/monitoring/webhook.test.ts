@@ -44,8 +44,8 @@ function approvalLog(owner: string, amount: string, sender = owner) {
   };
 }
 
-function monitoredWallet(plan: string, address = WALLET) {
-  return { id: 'wallet1', address, chain: 'sepolia', user: { plan } };
+function monitoredWallet(plan: string, address = WALLET, t3Did: string | null = null) {
+  return { id: 'wallet1', address, chain: 'sepolia', user: { plan, t3Did } };
 }
 
 beforeEach(() => {
@@ -187,8 +187,8 @@ describe('processLogs', () => {
     expect(alerted).toEqual(['wallet1', 'wallet2']);
   });
 
-  it('flags an unlimited approval as suspicious for free plans without calling the AI', async () => {
-    db.wallet.findMany.mockResolvedValue([monitoredWallet('free')]);
+  it('flags an unlimited approval as suspicious without calling the AI for non-guardian users, even on paid plans', async () => {
+    db.wallet.findMany.mockResolvedValue([monitoredWallet('sentinel')]);
     await processLogs([approvalLog(WALLET, UNLIMITED)], 'sepolia');
 
     expect(reasonAboutApproval).not.toHaveBeenCalled();
@@ -200,9 +200,9 @@ describe('processLogs', () => {
     expect(dispatchAlert).toHaveBeenCalledWith('alert1');
   });
 
-  it('asks the AI with spender facts for paid plans and uses its verdict', async () => {
+  it('asks the AI with spender facts for guardian users on any plan and uses its verdict', async () => {
     const spenderInfo = { isContract: false, verified: null, contractName: null, ageDays: null };
-    db.wallet.findMany.mockResolvedValue([monitoredWallet('sentinel')]);
+    db.wallet.findMany.mockResolvedValue([monitoredWallet('free', WALLET, 'did:t3n:abc')]);
     (getSpenderInfo as jest.Mock).mockResolvedValue(spenderInfo);
     (reasonAboutApproval as jest.Mock).mockResolvedValue({ verdict: 'malicious', riskScore: 95, reasoning: 'EOA drainer' });
 

@@ -6,7 +6,6 @@ import { reasonAboutApproval } from '../decision-engine/llmReasoning';
 import { getSpenderInfo } from '../decision-engine/spenderInfo';
 import { dispatchAlert } from '../actions/alerts';
 import { asyncHandler } from '../lib/asyncHandler';
-import { isPro } from '../lib/plans';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -145,7 +144,8 @@ export async function processLogs(logs: AlchemyGraphqlLog[], chain: string): Pro
       let reasoning = ruleResult.reasons.join('; ');
 
       if (ruleResult.verdict === 'ambiguous') {
-        if (isPro(wallet.user.plan)) {
+        // The AI explanation is a guardian-mode perk for now, on any plan.
+        if (wallet.user.t3Did) {
           const llmVerdict = await reasonAboutApproval({
             spender,
             tokenAddress,
@@ -160,7 +160,7 @@ export async function processLogs(logs: AlchemyGraphqlLog[], chain: string): Pro
           verdict = 'suspicious';
           riskScore = 60;
           reasoning =
-            'Ambiguous case could not be auto-cleared by rules alone — upgrade to Pro for AI-powered risk analysis on cases like this.';
+            'Ambiguous case could not be auto-cleared by rules alone. Turn on guardian mode (/guardian in the Tutela bot) for an AI explanation of cases like this.';
         }
       }
 
