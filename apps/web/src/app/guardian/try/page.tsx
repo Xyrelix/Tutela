@@ -63,8 +63,9 @@ export default function TryGuardianPage() {
       }
       const hash = (await window.ethereum.request({
         method: 'eth_sendTransaction',
-        // Fixed gas (approve uses ~46k) so wallets that stall on gas estimation still prompt.
-        params: [{ from: account, to: SEPOLIA_USDC, data: approveData(unlimited), value: '0x0', gas: '0x186a0' }],
+        // Fixed gas so wallets that stall on gas estimation still prompt. Sepolia USDC's
+        // approve measured ~140k (Dec 23), so 200k leaves headroom; raise it if the token changes.
+        params: [{ from: account, to: SEPOLIA_USDC, data: approveData(unlimited), value: '0x0', gas: '0x30d40' }],
       })) as string;
       setTxHash(hash);
       setStep(unlimited ? 'sent' : 'revoked');
