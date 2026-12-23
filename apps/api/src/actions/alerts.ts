@@ -1,14 +1,8 @@
 import { prisma } from '../db/client';
 import { isPro } from '../lib/plans';
 import { isGuardianConfigured, sendGuardianAlert } from '../t3/guardian';
+import { alertActions, alertText, guardianAlertText } from './alertActions';
 import { telegramBot } from './telegramBot';
-
-export async function sendTelegramAlert(chatId: string, message: string): Promise<void> {
-  if (!telegramBot) {
-    return;
-  }
-  await telegramBot.telegram.sendMessage(chatId, message);
-}
 
 export async function dispatchAlert(alertId: string): Promise<void> {
   const alert = await prisma.alert.findUnique({
@@ -23,9 +17,10 @@ export async function dispatchAlert(alertId: string): Promise<void> {
   // Guardian users: the chat id is sealed in T3, so the enclave sends it. Free for all during the hackathon.
   try {
     if (user.t3Did && isGuardianConfigured()) {
-      await sendGuardianAlert(user.t3Did, alert.message);
-    } else if (user.telegramChatId && isPro(user.plan)) {
-      await sendTelegramAlert(user.telegramChatId, alert.message);
+      // Reveals nothing about the wallet; details and actions are one tap away in the bot.
+      await sendGuardianAlert(user.t3Did, guardianAlertText(alert.id));
+    } else if (user.telegramChatId && isPro(user.plan) && telegramBot) {
+      await telegramBot.telegram.sendMessage(user.telegramChatId, alertText(alert), await alertActions(alert));
     }
   } catch (err) {
     console.error(`[alerts] Telegram delivery for alert ${alert.id} failed:`, err);
