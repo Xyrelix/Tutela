@@ -56,10 +56,23 @@ function sdk() {
   return loaded;
 }
 
-async function newClient(handlers: GuestToHostHandlers) {
+export function isStaleTrustError(message: string): boolean {
+  return /attestation verification failed|not in allowlist/i.test(message);
+}
+
+async function newClient(handlers: GuestToHostHandlers, retried = false): Promise<T3nClient> {
   const { t3, wasmComponent, trustAnchor } = await sdk();
   const client = new t3.T3nClient({ wasmComponent, trustAnchor, handlers });
-  await client.handshake();
+  try {
+    await client.handshake();
+  } catch (err) {
+    // T3 rolled its nodes and signed a new trust manifest, but ours was loaded at startup
+    // (Dec 24: every sign-up failed until a restart). Reload it once and try again.
+    if (retried || !isStaleTrustError((err as Error).message)) throw err;
+    console.warn('[guardian] trust manifest is stale; reloading it');
+    loaded = null;
+    return newClient(handlers, true);
+  }
   return client;
 }
 
@@ -84,6 +97,7 @@ async function withTenant<T>(fn: (t3n: T3nClient) => Promise<T>): Promise<T> {
     return await fn(await tenantSession);
   } catch (err) {
     tenantSession = null;
+    if (isStaleTrustError((err as Error).message)) loaded = null; // next call reloads the manifest
     throw err;
   }
 }
@@ -92,11 +106,23 @@ async function withTenant<T>(fn: (t3n: T3nClient) => Promise<T>): Promise<T> {
  * Email-code login for a user: T3 emails a code, `getOtpCode` must return it
  * (codes expire after ~60s). Gives the user their own DID without a wallet.
  */
-export async function signInWithEmail(email: string, getOtpCode: () => Promise<string>) {
+export async function signInWithEmail(
+  email: string,
+  getOtpCode: () => Promise<string>,
+  retried = false
+): Promise<{ client: T3nClient; did: string }> {
   const { t3 } = await sdk();
   const client = await newClient({});
-  const did = (await client.authenticate(t3.createEmailOtpAuthInput({ email, getOtpCode }))).value;
-  return { client, did };
+  try {
+    const did = (await client.authenticate(t3.createEmailOtpAuthInput({ email, getOtpCode }))).value;
+    return { client, did };
+  } catch (err) {
+    // The attestation check runs before any code is emailed, so a retry doesn't double-send.
+    if (retried || !isStaleTrustError((err as Error).message)) throw err;
+    console.warn('[guardian] trust manifest is stale; reloading it');
+    loaded = null;
+    return signInWithEmail(email, getOtpCode, true);
+  }
 }
 
 /** Prefix a failure with the step it happened in, so logs say which T3 call broke. */
