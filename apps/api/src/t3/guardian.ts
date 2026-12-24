@@ -150,26 +150,43 @@ export async function enrollGuardian(user: { client: T3nClient; did: string }, c
     })
   );
 
-  // Only org members can be funded. Top up to the target, so repeat enrollments only cover what was spent.
+  // Membership lets the user be funded and call Tutela's contract. Ensure it on every
+  // enrollment: it used to happen only when credits were short, and users who already
+  // had enough reached `seal` as non-members (Dec 24).
+  const addMember = (strict: boolean) =>
+    withTenant((t3n) =>
+      t3n.addOrganisationMember(orgDid, user.did).catch((err) => {
+        if (strict) throw err;
+        console.warn('[guardian] addOrganisationMember failed (may already be a member)', (err as Error).message);
+      })
+    );
+  await step('member', () => addMember(false));
+
+  // Top up to the target, so repeat enrollments only cover what was spent.
   const balance = (await step('balance', () => user.client.getBalance())).available;
   const shortfall = Math.ceil(t3.toBaseUnits(USER_CREDIT_TARGET) - balance);
   if (shortfall > 0) {
-    await step('fund', () => withTenant(async (t3n) => {
-      await t3n.addOrganisationMember(orgDid, user.did).catch((err) => {
-        console.warn('[guardian] addOrganisationMember failed (may already be a member)', (err as Error).message);
-      });
-      await t3n.fundAgent(user.did, shortfall, { note: 'guardian enrollment' });
-    }));
+    await step('fund', () => withTenant((t3n) => t3n.fundAgent(user.did, shortfall, { note: 'guardian enrollment' })));
   }
 
-  await step('seal', async () =>
+  const seal = async () =>
     user.client.executeAndDecode({
       contract_id: contract,
       contract_version: await contractVersion(contract),
       function_name: 'enroll',
       input: { chat_id: chatId },
-    })
-  );
+    });
+  await step('seal', async () => {
+    try {
+      return await seal();
+    } catch (err) {
+      if (!/not a member/i.test((err as Error).message)) throw err;
+      // Membership may not have landed yet, or the first add failed quietly: add it, loudly this time, and retry once.
+      await addMember(true);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      return seal();
+    }
+  });
 
   await step('grant', () =>
     user.client.updateMemberDelegation(
