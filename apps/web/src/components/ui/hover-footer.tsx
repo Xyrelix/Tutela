@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
+import { DURATION, EASE_OUT } from '@/lib/motion';
 import { EnvelopeSimple, GithubLogo, WhatsappLogo, XLogo } from '@phosphor-icons/react';
 
 const linkGroups = [
@@ -127,7 +128,7 @@ export function HoverFooter() {
             initial={{ opacity: 0.25, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.4 }}
-            transition={{ duration: 0.8, ease: 'easeOut' }}
+            transition={{ duration: DURATION.slow, ease: EASE_OUT }}
             className="group absolute inset-x-0 -bottom-28 flex justify-center transition-opacity duration-500 hover:opacity-100"
           >
             <Image

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import NumberFlow from '@number-flow/react';
 import { motion } from 'framer-motion';
 import { useState } from 'react';
+import { reveal } from '@/lib/motion';
 
 const plans = [
   {
@@ -60,18 +61,13 @@ export default function PricingSection() {
         <div className="pointer-events-none absolute top-0 left-1/2 h-[500px] w-[900px] -translate-x-1/2 bg-[radial-gradient(ellipse,rgba(36,87,255,0.14),transparent_68%)]" />
         <div className="relative mx-auto mb-12 max-w-3xl text-center">
           <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-80px' }}
+            {...reveal(0, 12)}
             className="text-[11px] tracking-[0.22em] text-[#6dce9a] uppercase"
           >
             Simple by design
           </motion.p>
           <motion.h1
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-80px' }}
-            transition={{ delay: 0.1 }}
+            {...reveal(1, 16)}
             className="mt-5 font-sans text-5xl leading-none tracking-[-0.05em] sm:text-7xl"
           >
             Protection that
@@ -79,10 +75,7 @@ export default function PricingSection() {
             <span className="text-white/40">scales with you.</span>
           </motion.h1>
           <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-80px' }}
-            transition={{ delay: 0.2 }}
+            {...reveal(2, 12)}
             className="mx-auto mt-6 max-w-xl text-sm leading-6 text-white/45"
           >
             Start with the essentials, then add the response power your wallet operations need.
@@ -119,10 +112,7 @@ export default function PricingSection() {
             return (
               <motion.article
                 key={plan.name}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-80px' }}
-                transition={{ delay: index * 0.1, duration: 0.5, ease: 'easeOut' }}
+                {...reveal(index)}
                 whileHover={{ y: -6 }}
                 className={`relative rounded-2xl border p-7 ${plan.featured ? 'border-[#2457ff]/60 bg-[#111725] shadow-[0_20px_80px_rgba(36,87,255,0.12)]' : 'border-white/[0.09] bg-[#101217]'}`}
               >
